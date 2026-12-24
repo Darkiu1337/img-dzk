@@ -31,9 +31,15 @@ AbstractButton {
         color: {
             if (root.accent) return root.down ? Qt.darker(theme.accent, 1.15) : (root.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent)
             if (root.active) return Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, root.hovered ? 0.22 : 0.14)
-            if (root.down) return theme.surfaceHover
-            if (root.hovered) return theme.surfaceHover
-            return root.ghost ? "transparent" : theme.surfaceElevated
+            const pressOverlay = Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, theme.light ? 0.12 : 0.15)
+            if (root.ghost) {
+                if (root.down) return pressOverlay
+                if (root.hovered) return theme.surfaceHover
+                return Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0)
+            }
+            if (root.down) return Qt.tint(theme.surfaceElevated, pressOverlay)
+            if (root.hovered) return Qt.tint(theme.surfaceElevated, theme.surfaceHover)
+            return theme.surfaceElevated
         }
         border.width: root.ghost && !root.active && !root.accent ? 0 : 1
         border.color: {

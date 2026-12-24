@@ -357,7 +357,7 @@ Rectangle {
                             width: ListView.view.width
                             implicitHeight: kvCol.implicitHeight + 8
                             radius: Math.min(4, theme.radius)
-                            color: exifRowMouse.containsMouse ? theme.surfaceHover : theme.surfaceElevated
+                            color: exifRowMouse.containsMouse ? Qt.tint(theme.surfaceElevated, theme.surfaceHover) : theme.surfaceElevated
 
                             Column {
                                 id: kvCol

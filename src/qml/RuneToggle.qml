@@ -43,7 +43,7 @@ Item {
             height: 18
             anchors.verticalCenter: parent.verticalCenter
             radius: 9
-            color: root.checked ? theme.accent : theme.surfaceHover
+            color: root.checked ? theme.accent : Qt.tint(theme.surface, theme.surfaceHover)
             border.width: 1
             border.color: root.checked ? theme.accent : theme.borderStrong
 
