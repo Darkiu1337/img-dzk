@@ -128,7 +128,7 @@ int TabManager::createTab(const QString &canonicalFolder, const QString &seedFil
     return newRow;
 }
 
-QPair<int, int> TabManager::openPath(const QString &path) {
+QPair<int, int> TabManager::openPath(const QString &path, bool resetView) {
     const QFileInfo fi(path);
     if (!fi.exists())
         return {-1, -1};
@@ -167,6 +167,12 @@ QPair<int, int> TabManager::openPath(const QString &path) {
 
     tab->currentIndex = fileIdx;
     tab->lastSelectedPath = (!isDir && fileIdx < 0) ? canonicalPath : tab->model->pathAt(fileIdx);
+    if (resetView) {
+        tab->zoom = 1.0;
+        tab->panX = 0.0;
+        tab->panY = 0.0;
+        tab->hasUserTransform = false;
+    }
     const int prevActive = m_activeIndex;
     m_activeIndex = tabIdx;
     if (prevActive >= 0 && prevActive < m_tabs.size())
@@ -178,9 +184,9 @@ QPair<int, int> TabManager::openPath(const QString &path) {
     return {tabIdx, fileIdx};
 }
 
-void TabManager::navigateActiveTabToFolder(const QString &folderPath, bool openInNewTab) {
+void TabManager::navigateActiveTabToFolder(const QString &folderPath, bool openInNewTab, bool resetView) {
     if (openInNewTab || m_tabs.isEmpty()) {
-        openPath(folderPath);
+        openPath(folderPath, resetView);
         return;
     }
     const QFileInfo fi(folderPath);
@@ -191,6 +197,12 @@ void TabManager::navigateActiveTabToFolder(const QString &folderPath, bool openI
     // If another tab already shows this folder, just focus it.
     const int existing = findTabByFolder(canonical);
     if (existing >= 0 && existing != m_activeIndex) {
+        if (resetView) {
+            m_tabs[existing]->zoom = 1.0;
+            m_tabs[existing]->panX = 0.0;
+            m_tabs[existing]->panY = 0.0;
+            m_tabs[existing]->hasUserTransform = false;
+        }
         setActiveTabIndex(existing);
         return;
     }

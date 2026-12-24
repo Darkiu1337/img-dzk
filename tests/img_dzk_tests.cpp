@@ -97,12 +97,24 @@ private slots:
 
         {
             Config cfg(cfgPath);
+            // Verify balanced [cache] defaults before mutating.
+            QCOMPARE(cfg.imageCacheMb(), 512);
+            QCOMPARE(cfg.preloadAhead(), 3);
+            QCOMPARE(cfg.preloadBehind(), 2);
+            QCOMPARE(cfg.thumbCacheMb(), 64);
+            QCOMPARE(cfg.diskThumbCache(), true);
+
             cfg.setAutoScaleMode("fit_width");
             cfg.setPersistZoom(false);
             cfg.setPersistPan(false);
             cfg.setSeekStepSeconds(10);
             cfg.setVolumeStep(8);
             cfg.setFilmstripPinned(true);
+            cfg.setImageCacheMb(1024);
+            cfg.setPreloadAhead(5);
+            cfg.setPreloadBehind(1);
+            cfg.setThumbCacheMb(128);
+            cfg.setDiskThumbCache(false);
             cfg.setKeybind("next_file", "Ctrl+N");
             QVERIFY(cfg.save());
         }
@@ -114,6 +126,11 @@ private slots:
         QCOMPARE(loaded.seekStepSeconds(), 10);
         QCOMPARE(loaded.volumeStep(), 8);
         QCOMPARE(loaded.filmstripPinned(), true);
+        QCOMPARE(loaded.imageCacheMb(), 1024);
+        QCOMPARE(loaded.preloadAhead(), 5);
+        QCOMPARE(loaded.preloadBehind(), 1);
+        QCOMPARE(loaded.thumbCacheMb(), 128);
+        QCOMPARE(loaded.diskThumbCache(), false);
         QCOMPARE(loaded.keybind("next_file"), "Ctrl+N");
         QCOMPARE(loaded.keybind("prev_file"), "Ctrl+Left");
     }
@@ -297,6 +314,29 @@ private slots:
         QCOMPARE(tabs.count(), 2);
         QCOMPARE(r4.first, 0);
         QCOMPARE(r4.second, 0);
+
+        // Sidebar clicks (file or folder) must reset zoom/pan/hasUserTransform.
+        Config cfg(dir.path() + "/cfg.toml");
+        Backend backend(&cfg, nullptr);
+        backend.openPath(a1);
+        backend.setViewTransform(3.0, 120.0, -80.0, true);
+        QVERIFY(backend.hasUserTransform());
+        backend.openFileFromTree(a2);
+        QVERIFY(!backend.hasUserTransform());
+        QCOMPARE(backend.zoom(), 1.0);
+        QCOMPARE(backend.panX(), 0.0);
+        QCOMPARE(backend.panY(), 0.0);
+
+        // Zoom in tab A, open tab B, zoom in tab B, then switch back to A via openFolderFromTree
+        backend.setViewTransform(2.5, 40.0, -20.0, true);
+        backend.openFolderFromTree(folderB, true);
+        backend.setViewTransform(4.0, 10.0, 15.0, true);
+        QVERIFY(backend.hasUserTransform());
+        backend.openFolderFromTree(folderA, false);
+        QVERIFY(!backend.hasUserTransform());
+        QCOMPARE(backend.zoom(), 1.0);
+        QCOMPARE(backend.panX(), 0.0);
+        QCOMPARE(backend.panY(), 0.0);
     }
 
     void qmlLoadsCleanlyAndShortcutsWork() {
@@ -314,7 +354,7 @@ private slots:
         Config config(dir.path() + "/config.toml");
         auto *mediaProvider = new MediaImageProvider();
         auto *thumbProvider = new ThumbImageProvider();
-        Backend backend(&config, mediaProvider);
+        Backend backend(&config, mediaProvider, thumbProvider);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -511,6 +551,58 @@ private slots:
         const int collapseRow = tree.rowOfPath(subDir);
         tree.toggleExpand(collapseRow);
         QCOMPARE(tree.rowOfPath(imgPath), -1);
+    }
+
+    void cacheSettingsAndPrefetchDeduplication() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString imgPath = dir.path() + "/dedup.png";
+        QVERIFY(writeTestPng(imgPath, 160, 120, Qt::darkGreen));
+
+        MediaImageProvider media;
+        QCOMPARE(media.maxCacheMb(), 512);
+        media.setMaxCacheMb(256);
+        QCOMPARE(media.maxCacheMb(), 256);
+
+        // Start a prefetch and immediately request the same image twice; all waiters must complete.
+        media.prefetch({imgPath});
+        const QString id = "0-0/" + QString::fromUtf8(QUrl::toPercentEncoding(imgPath));
+        QQuickImageResponse *r1 = media.requestImageResponse(id, QSize());
+        QQuickImageResponse *r2 = media.requestImageResponse(id, QSize());
+        QSignalSpy s1(r1, &QQuickImageResponse::finished);
+        QSignalSpy s2(r2, &QQuickImageResponse::finished);
+        QTRY_VERIFY_WITH_TIMEOUT(s1.count() == 1 && s2.count() == 1, 5000);
+        QVERIFY(r1->errorString().isEmpty());
+        QVERIFY(r2->errorString().isEmpty());
+        auto *tf1 = r1->textureFactory();
+        auto *tf2 = r2->textureFactory();
+        QVERIFY(tf1 && tf1->image().size() == QSize(160, 120));
+        QVERIFY(tf2 && tf2->image().size() == QSize(160, 120));
+        delete tf1;
+        delete tf2;
+        delete r1;
+        delete r2;
+        QVERIFY(media.cacheUsageKb() > 0);
+
+        // Disabling image cache clears and prevents caching.
+        media.setMaxCacheMb(0);
+        QCOMPARE(media.cacheUsageKb(), 0);
+        media.prefetch({imgPath});
+        QCOMPARE(media.cacheUsageKb(), 0);
+
+        // ThumbImageProvider disk cache toggle and clear.
+        ThumbImageProvider thumbs;
+        thumbs.setMaxCacheMb(32);
+        QCOMPARE(thumbs.maxCacheMb(), 32);
+        thumbs.setDiskCacheEnabled(false);
+        QCOMPARE(thumbs.diskCacheEnabled(), false);
+        thumbs.clearDiskCache();
+        QString thumbId = "999/" + QString::fromUtf8(QUrl::toPercentEncoding(imgPath));
+        QQuickImageResponse *tr1 = thumbs.requestImageResponse(thumbId, QSize(120, 90));
+        QSignalSpy ts1(tr1, &QQuickImageResponse::finished);
+        QTRY_VERIFY_WITH_TIMEOUT(ts1.count() == 1, 5000);
+        QVERIFY(!QFileInfo::exists(ThumbImageProvider::diskCachePath(imgPath, "999")));
+        delete tr1;
     }
 };
 

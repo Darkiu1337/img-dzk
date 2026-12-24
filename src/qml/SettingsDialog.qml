@@ -13,8 +13,17 @@ Dialog {
 
     property int section: 0
     property string recordingAction: ""
+    property string cacheStats: ""
 
-    onOpened: { recordingAction = ""; keyCatcher.forceActiveFocus() }
+    onOpened: {
+        recordingAction = ""
+        cacheStats = backend.cacheStatsSummary()
+        keyCatcher.forceActiveFocus()
+    }
+    onSectionChanged: {
+        if (section === 3)
+            cacheStats = backend.cacheStatsSummary()
+    }
 
     background: Rectangle {
         color: theme.surface
@@ -95,7 +104,7 @@ Dialog {
                 }
 
                 Repeater {
-                    model: ["Viewer", "Video", "Interface", "Keybinds"]
+                    model: ["Viewer", "Video", "Interface", "Performance", "Keybinds"]
                     delegate: RuneButton {
                         required property int index
                         required property string modelData
@@ -146,7 +155,7 @@ Dialog {
 
                     Text {
                         Layout.fillWidth: true
-                        text: ["Viewer & Zoom", "Video Player", "Interface", "Keybindings"][root.section]
+                        text: ["Viewer & Zoom", "Video Player", "Interface", "Performance & Cache", "Keybindings"][root.section]
                         font.pixelSize: 14
                         font.weight: Font.DemiBold
                         color: theme.foreground
@@ -383,7 +392,146 @@ Dialog {
                     }
                 }
 
-                // 3: Keybinds
+                // 3: Performance & Cache
+                Item {
+                    Flickable {
+                        anchors.fill: parent
+                        contentWidth: width
+                        contentHeight: perfCol.implicitHeight + 32
+                        clip: true
+
+                        ColumnLayout {
+                            id: perfCol
+                            x: 18; y: 16
+                            width: parent.width - 36
+                            spacing: 14
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { Layout.fillWidth: true; text: "Image RAM cache"; font.pixelSize: 12; color: theme.foreground }
+                                RuneBadge { text: config.imageCacheMb === 0 ? "Off" : (config.imageCacheMb + " MB"); accent: true }
+                                RuneButton { compact: true; text: "−"; onClicked: config.imageCacheMb = Math.max(0, config.imageCacheMb - 128) }
+                                RuneButton { compact: true; text: "+"; onClicked: config.imageCacheMb = Math.min(4096, config.imageCacheMb + 128) }
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                Repeater {
+                                    model: [
+                                        { mb: 0, label: "Off" },
+                                        { mb: 256, label: "256 MB" },
+                                        { mb: 512, label: "512 MB" },
+                                        { mb: 1024, label: "1 GB" },
+                                        { mb: 2048, label: "2 GB" }
+                                    ]
+                                    delegate: RuneButton {
+                                        required property var modelData
+                                        compact: true
+                                        active: config.imageCacheMb === modelData.mb
+                                        ghost: config.imageCacheMb !== modelData.mb
+                                        text: modelData.label
+                                        onClicked: {
+                                            config.imageCacheMb = modelData.mb
+                                            root.cacheStats = backend.cacheStatsSummary()
+                                        }
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { Layout.fillWidth: true; text: "Preload ahead"; font.pixelSize: 12; color: theme.foreground }
+                                RuneBadge { text: config.preloadAhead + (config.preloadAhead === 1 ? " file" : " files"); accent: true }
+                                RuneButton { compact: true; text: "−"; onClicked: config.preloadAhead = config.preloadAhead - 1 }
+                                RuneButton { compact: true; text: "+"; onClicked: config.preloadAhead = config.preloadAhead + 1 }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { Layout.fillWidth: true; text: "Preload behind"; font.pixelSize: 12; color: theme.foreground }
+                                RuneBadge { text: config.preloadBehind + (config.preloadBehind === 1 ? " file" : " files"); accent: true }
+                                RuneButton { compact: true; text: "−"; onClicked: config.preloadBehind = config.preloadBehind - 1 }
+                                RuneButton { compact: true; text: "+"; onClicked: config.preloadBehind = config.preloadBehind + 1 }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { Layout.fillWidth: true; text: "Thumbnail RAM cache"; font.pixelSize: 12; color: theme.foreground }
+                                RuneBadge { text: config.thumbCacheMb + " MB" }
+                                RuneButton { compact: true; text: "−"; onClicked: config.thumbCacheMb = Math.max(16, config.thumbCacheMb - 32) }
+                                RuneButton { compact: true; text: "+"; onClicked: config.thumbCacheMb = Math.min(512, config.thumbCacheMb + 32) }
+                            }
+
+                            RuneToggle {
+                                Layout.fillWidth: true
+                                label: "Persistent disk thumbnail cache"
+                                description: "Store generated thumbnails in ~/.cache/img-dzk/thumbs/ for instant reloads"
+                                checked: config.diskThumbCache
+                                onToggled: function(v) {
+                                    config.diskThumbCache = v
+                                    root.cacheStats = backend.cacheStatsSummary()
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: statsInner.implicitHeight + 20
+                                radius: Math.min(6, theme.radius)
+                                color: theme.surfaceElevated
+                                border.width: 1
+                                border.color: theme.borderSubtle
+
+                                ColumnLayout {
+                                    id: statsInner
+                                    anchors.fill: parent
+                                    anchors.margins: 10
+                                    spacing: 8
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "CACHE USAGE"
+                                        font.pixelSize: 10
+                                        font.weight: Font.DemiBold
+                                        font.letterSpacing: 1.0
+                                        color: theme.textMuted
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: root.cacheStats
+                                        font.pixelSize: 11
+                                        font.family: "monospace"
+                                        color: theme.foreground
+                                        wrapMode: Text.Wrap
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        Item { Layout.fillWidth: true }
+                                        RuneButton {
+                                            compact: true
+                                            ghost: true
+                                            text: "Refresh"
+                                            onClicked: root.cacheStats = backend.cacheStatsSummary()
+                                        }
+                                        RuneButton {
+                                            compact: true
+                                            text: "Clear cache"
+                                            onClicked: {
+                                                backend.clearCaches()
+                                                root.cacheStats = backend.cacheStatsSummary()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4: Keybinds
                 Item {
                     ColumnLayout {
                         anchors.fill: parent

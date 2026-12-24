@@ -263,6 +263,12 @@ void Config::setDefaults() {
     m_filmstripHeight = 104;
     m_showHistogram = true;
 
+    m_imageCacheMb = 512;
+    m_preloadAhead = 3;
+    m_preloadBehind = 2;
+    m_thumbCacheMb = 64;
+    m_diskThumbCache = true;
+
     m_keybinds = defaultKeybindMap();
 }
 
@@ -286,6 +292,11 @@ void Config::resetDefaults() {
     const bool oldAsc = m_sortAscending;
     const bool oldRec = m_recursive;
     const bool oldCms = m_colorManagement;
+    const int oldImgCache = m_imageCacheMb;
+    const int oldAhead = m_preloadAhead;
+    const int oldBehind = m_preloadBehind;
+    const int oldThumbCache = m_thumbCacheMb;
+    const bool oldDiskThumb = m_diskThumbCache;
     setDefaults();
     emit changed();
     emit keybindsChanged();
@@ -295,6 +306,9 @@ void Config::resetDefaults() {
         emit recursiveChanged();
     if (oldCms != m_colorManagement)
         emit colorManagementChanged();
+    if (oldImgCache != m_imageCacheMb || oldAhead != m_preloadAhead || oldBehind != m_preloadBehind
+        || oldThumbCache != m_thumbCacheMb || oldDiskThumb != m_diskThumbCache)
+        emit cacheConfigChanged();
     save();
 }
 
@@ -564,6 +578,50 @@ void Config::setShowHistogram(bool v) {
     scheduleSave();
 }
 
+void Config::setImageCacheMb(int v) {
+    v = std::clamp(v, 0, 4096);
+    if (m_imageCacheMb == v) return;
+    m_imageCacheMb = v;
+    emit changed();
+    emit cacheConfigChanged();
+    scheduleSave();
+}
+
+void Config::setPreloadAhead(int v) {
+    v = std::clamp(v, 0, 12);
+    if (m_preloadAhead == v) return;
+    m_preloadAhead = v;
+    emit changed();
+    emit cacheConfigChanged();
+    scheduleSave();
+}
+
+void Config::setPreloadBehind(int v) {
+    v = std::clamp(v, 0, 12);
+    if (m_preloadBehind == v) return;
+    m_preloadBehind = v;
+    emit changed();
+    emit cacheConfigChanged();
+    scheduleSave();
+}
+
+void Config::setThumbCacheMb(int v) {
+    v = std::clamp(v, 16, 512);
+    if (m_thumbCacheMb == v) return;
+    m_thumbCacheMb = v;
+    emit changed();
+    emit cacheConfigChanged();
+    scheduleSave();
+}
+
+void Config::setDiskThumbCache(bool v) {
+    if (m_diskThumbCache == v) return;
+    m_diskThumbCache = v;
+    emit changed();
+    emit cacheConfigChanged();
+    scheduleSave();
+}
+
 QString Config::serializeToml() const {
     QString out;
     out += "# img-dzk configuration — edited live (reload happens automatically)\n\n";
@@ -604,6 +662,13 @@ QString Config::serializeToml() const {
     out += QString("filmstrip_height = %1\n").arg(m_filmstripHeight);
     out += QString("show_histogram = %1\n").arg(m_showHistogram ? "true" : "false");
 
+    out += "\n[cache]\n";
+    out += QString("image_cache_mb = %1\n").arg(m_imageCacheMb);
+    out += QString("preload_ahead = %1\n").arg(m_preloadAhead);
+    out += QString("preload_behind = %1\n").arg(m_preloadBehind);
+    out += QString("thumb_cache_mb = %1\n").arg(m_thumbCacheMb);
+    out += QString("disk_thumb_cache = %1\n").arg(m_diskThumbCache ? "true" : "false");
+
     out += "\n[keybinds]\n";
     for (const QString &action : orderedKeybindActions()) {
         out += QString("%1 = %2\n").arg(action, escapeTomlString(m_keybinds.value(action)));
@@ -638,6 +703,11 @@ bool Config::load() {
     const bool oldAsc = m_sortAscending;
     const bool oldRec = m_recursive;
     const bool oldCms = m_colorManagement;
+    const int oldImgCache = m_imageCacheMb;
+    const int oldAhead = m_preloadAhead;
+    const int oldBehind = m_preloadBehind;
+    const int oldThumbCache = m_thumbCacheMb;
+    const bool oldDiskThumb = m_diskThumbCache;
     const auto oldKeys = m_keybinds;
 
     QString section;
@@ -694,6 +764,12 @@ bool Config::load() {
             else if (key == "folder_tree_width") m_folderTreeWidth = std::clamp(rawVal.toInt(), 180, 480);
             else if (key == "filmstrip_height") m_filmstripHeight = std::clamp(rawVal.toInt(), 68, 180);
             else if (key == "show_histogram") m_showHistogram = parseBool(rawVal, m_showHistogram);
+        } else if (section == "cache") {
+            if (key == "image_cache_mb") m_imageCacheMb = std::clamp(rawVal.toInt(), 0, 4096);
+            else if (key == "preload_ahead") m_preloadAhead = std::clamp(rawVal.toInt(), 0, 12);
+            else if (key == "preload_behind") m_preloadBehind = std::clamp(rawVal.toInt(), 0, 12);
+            else if (key == "thumb_cache_mb") m_thumbCacheMb = std::clamp(rawVal.toInt(), 16, 512);
+            else if (key == "disk_thumb_cache") m_diskThumbCache = parseBool(rawVal, m_diskThumbCache);
         } else if (section == "keybinds") {
             m_keybinds.insert(key, strVal);
         }
@@ -708,5 +784,8 @@ bool Config::load() {
         emit recursiveChanged();
     if (oldCms != m_colorManagement)
         emit colorManagementChanged();
+    if (oldImgCache != m_imageCacheMb || oldAhead != m_preloadAhead || oldBehind != m_preloadBehind
+        || oldThumbCache != m_thumbCacheMb || oldDiskThumb != m_diskThumbCache)
+        emit cacheConfigChanged();
     return true;
 }

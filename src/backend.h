@@ -50,7 +50,7 @@ class Backend : public QObject {
 
 public:
     explicit Backend(Config *config, MediaImageProvider *mediaProvider = nullptr,
-                     QObject *parent = nullptr);
+                     ThumbImageProvider *thumbProvider = nullptr, QObject *parent = nullptr);
 
     bool hasFile() const;
     QString currentPath() const { return m_currentPath; }
@@ -121,6 +121,8 @@ public:
     Q_INVOKABLE void setViewTransform(double zoom, double panX, double panY, bool userModified);
     Q_INVOKABLE void refreshHistogram();
     Q_INVOKABLE void cancelScan();
+    Q_INVOKABLE QString cacheStatsSummary() const;
+    Q_INVOKABLE void clearCaches();
     Q_INVOKABLE QVariantList keybindList() const;
 
 signals:
@@ -138,11 +140,13 @@ signals:
 private:
     void syncActiveFile();
     void reconnectActiveModelSignals();
+    void applyCacheConfig();
     void prefetchNeighbors();
     void refreshMetadata();
 
     Config *m_config;
     MediaImageProvider *m_mediaProvider;
+    ThumbImageProvider *m_thumbProvider;
     QPointer<FolderListModel> m_connectedModel;
     TabManager m_tabs;
     FolderTreeModel m_folderTree;

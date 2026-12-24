@@ -9,6 +9,8 @@ Item {
     property double panX: 0.0
     property double panY: 0.0
     property bool userTransformed: false
+    property bool pendingAutoFit: false
+    property string lastAutoScaleMode: config.autoScaleMode
     property bool cropMode: false
     property string lastLoadedPath: ""
     property string lastLoadedKind: "none"
@@ -59,12 +61,12 @@ Item {
     readonly property int mediaWidth: {
         if (isVideo && videoItem && videoItem.videoWidth > 0) return videoItem.videoWidth
         if (isAnimated) return animImg.implicitWidth
-        return staticImg.sourceSize.width > 0 ? staticImg.sourceSize.width : staticImg.implicitWidth
+        return staticImg.implicitWidth > 0 ? staticImg.implicitWidth : staticImg.sourceSize.width
     }
     readonly property int mediaHeight: {
         if (isVideo && videoItem && videoItem.videoHeight > 0) return videoItem.videoHeight
         if (isAnimated) return animImg.implicitHeight
-        return staticImg.sourceSize.height > 0 ? staticImg.sourceSize.height : staticImg.implicitHeight
+        return staticImg.implicitHeight > 0 ? staticImg.implicitHeight : staticImg.sourceSize.height
     }
 
     // Subtle canvas background
@@ -224,8 +226,14 @@ Item {
 
     function syncAfterMediaLoaded() {
         if (!backend.hasFile) return
+        const forceFit = root.pendingAutoFit
+        root.pendingAutoFit = false
         const sameFile = (root.lastLoadedPath === backend.currentPath)
-        if (!sameFile) {
+        if (forceFit) {
+            root.lastLoadedPath = backend.currentPath
+            root.lastLoadedKind = backend.currentMediaKind
+            applyAutoFit()
+        } else if (!sameFile) {
             root.lastLoadedPath = backend.currentPath
             root.lastLoadedKind = backend.currentMediaKind
             if (config.persistZoom && backend.hasUserTransform) {
@@ -249,12 +257,33 @@ Item {
     onWidthChanged: if (backend.hasFile && !root.userTransformed) applyAutoFit()
     onHeightChanged: if (backend.hasFile && !root.userTransformed) applyAutoFit()
 
+    Connections {
+        target: config
+        function onChanged() {
+            if (config.autoScaleMode !== root.lastAutoScaleMode) {
+                root.lastAutoScaleMode = config.autoScaleMode
+                if (backend.hasFile && !root.userTransformed)
+                    root.applyAutoFit()
+            }
+        }
+    }
+
     // Reload video when active file changes
     Connections {
         target: backend
         function onResetViewRequested() {
             root.userTransformed = false
-            root.applyAutoFit()
+            root.pendingAutoFit = true
+            if (root.isVideo) {
+                root.pendingAutoFit = false
+                root.applyAutoFit()
+            } else if (root.isAnimated && animImg.status === AnimatedImage.Ready && root.lastLoadedPath === backend.currentPath) {
+                root.pendingAutoFit = false
+                root.applyAutoFit()
+            } else if (root.isStatic && staticImg.status === Image.Ready && root.lastLoadedPath === backend.currentPath) {
+                root.pendingAutoFit = false
+                root.applyAutoFit()
+            }
         }
         function onActiveFileChanged() {
             root.cropMode = false
@@ -338,6 +367,11 @@ Item {
 
             onStatusChanged: {
                 if (status === AnimatedImage.Ready) {
+                    root.syncAfterMediaLoaded()
+                }
+            }
+            onSourceChanged: {
+                if (status === AnimatedImage.Ready && source.toString().length > 0) {
                     root.syncAfterMediaLoaded()
                 }
             }

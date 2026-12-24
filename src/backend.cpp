@@ -10,12 +10,15 @@
 #include <QUrl>
 #include <QVariantMap>
 
-Backend::Backend(Config *config, MediaImageProvider *mediaProvider, QObject *parent)
-    : QObject(parent), m_config(config), m_mediaProvider(mediaProvider) {
+Backend::Backend(Config *config, MediaImageProvider *mediaProvider,
+                 ThumbImageProvider *thumbProvider, QObject *parent)
+    : QObject(parent), m_config(config), m_mediaProvider(mediaProvider),
+      m_thumbProvider(thumbProvider) {
     if (m_mediaProvider) {
         m_mediaProvider->setEditor(&m_editor);
         m_mediaProvider->setColorManagement(m_config->colorManagement());
     }
+    applyCacheConfig();
 
     m_tabs.setSortOptions(m_config->sortMode(), m_config->sortAscending(), m_config->recursive());
     m_folderTree.setSortOptions(m_config->sortMode(), m_config->sortAscending());
@@ -47,6 +50,10 @@ Backend::Backend(Config *config, MediaImageProvider *mediaProvider, QObject *par
             m_mediaProvider->setColorManagement(m_config->colorManagement());
             emit activeImageUrlChanged();
         }
+    });
+    connect(m_config, &Config::cacheConfigChanged, this, [this] {
+        applyCacheConfig();
+        prefetchNeighbors();
     });
 
     connect(&m_editor, &ImageEditor::changed, this, [this] {
@@ -296,20 +303,73 @@ void Backend::refreshHistogram() {
         m_metadata.inspect(m_currentPath, cached, true);
 }
 
+void Backend::applyCacheConfig() {
+    if (m_mediaProvider)
+        m_mediaProvider->setMaxCacheMb(m_config->imageCacheMb());
+    if (m_thumbProvider) {
+        m_thumbProvider->setMaxCacheMb(m_config->thumbCacheMb());
+        m_thumbProvider->setDiskCacheEnabled(m_config->diskThumbCache());
+    }
+}
+
+QString Backend::cacheStatsSummary() const {
+    const double imgUsedMb = m_mediaProvider ? m_mediaProvider->cacheUsageKb() / 1024.0 : 0.0;
+    const int imgMaxMb = m_mediaProvider ? m_mediaProvider->maxCacheMb() : m_config->imageCacheMb();
+    const double thumbUsedMb = m_thumbProvider ? m_thumbProvider->cacheUsageKb() / 1024.0 : 0.0;
+    const int thumbMaxMb = m_thumbProvider ? m_thumbProvider->maxCacheMb() : m_config->thumbCacheMb();
+    const double diskMb = m_thumbProvider ? m_thumbProvider->diskCacheBytes() / (1024.0 * 1024.0) : 0.0;
+    return QString("Image RAM: %1 / %2 MB  ·  Thumbs RAM: %3 / %4 MB  ·  Disk: %5 MB")
+        .arg(QString::number(imgUsedMb, 'f', 1))
+        .arg(imgMaxMb)
+        .arg(QString::number(thumbUsedMb, 'f', 1))
+        .arg(thumbMaxMb)
+        .arg(QString::number(diskMb, 'f', 1));
+}
+
+void Backend::clearCaches() {
+    qint64 freedBytes = 0;
+    if (m_mediaProvider) {
+        freedBytes += static_cast<qint64>(m_mediaProvider->cacheUsageKb()) * 1024;
+        m_mediaProvider->clearCache();
+    }
+    if (m_thumbProvider) {
+        freedBytes += static_cast<qint64>(m_thumbProvider->cacheUsageKb()) * 1024;
+        m_thumbProvider->clearMemoryCache();
+        freedBytes += m_thumbProvider->clearDiskCache();
+    }
+    const double freedMb = freedBytes / (1024.0 * 1024.0);
+    showToast(tr("Cleared caches (%1 MB freed)").arg(QString::number(freedMb, 'f', 1)));
+}
+
 void Backend::prefetchNeighbors() {
     if (!m_mediaProvider)
+        return;
+    const int ahead = m_config->preloadAhead();
+    const int behind = m_config->preloadBehind();
+    if (ahead <= 0 && behind <= 0)
         return;
     auto *tab = m_tabs.activeTab();
     if (!tab || tab->model->count() <= 1)
         return;
     QStringList targets;
     const int n = tab->model->count();
-    for (int offset : {1, -1, 2}) {
-        const int idx = (tab->currentIndex + offset + n) % n;
-        if (idx != tab->currentIndex) {
-            const QString p = tab->model->pathAt(idx);
-            if (!p.isEmpty() && !targets.contains(p))
-                targets.append(p);
+    const int maxDist = std::max(ahead, behind);
+    for (int d = 1; d <= maxDist; ++d) {
+        if (d <= ahead) {
+            const int idx = (tab->currentIndex + d) % n;
+            if (idx != tab->currentIndex) {
+                const QString p = tab->model->pathAt(idx);
+                if (!p.isEmpty() && !targets.contains(p))
+                    targets.append(p);
+            }
+        }
+        if (d <= behind) {
+            const int idx = ((tab->currentIndex - d) % n + n) % n;
+            if (idx != tab->currentIndex) {
+                const QString p = tab->model->pathAt(idx);
+                if (!p.isEmpty() && !targets.contains(p))
+                    targets.append(p);
+            }
         }
     }
     m_mediaProvider->prefetch(targets);
@@ -351,13 +411,21 @@ void Backend::openUrl(const QString &urlString) {
 void Backend::openFolderFromTree(const QString &folderPath, bool openInNewTab) {
     if (folderPath.isEmpty())
         return;
-    m_tabs.navigateActiveTabToFolder(folderPath, openInNewTab);
+    m_tabs.navigateActiveTabToFolder(folderPath, openInNewTab, /*resetView=*/true);
+    setViewTransform(1.0, 0.0, 0.0, false);
+    emit resetViewRequested();
 }
 
 void Backend::openFileFromTree(const QString &filePath) {
     if (filePath.isEmpty())
         return;
-    openPath(filePath);
+    const QFileInfo fi(filePath);
+    if (!fi.exists()) {
+        showToast(tr("Not found: %1").arg(filePath), 3000);
+        return;
+    }
+    m_tabs.openPath(fi.absoluteFilePath(), /*resetView=*/true);
+    emit raiseWindowRequested();
     setViewTransform(1.0, 0.0, 0.0, false);
     emit resetViewRequested();
 }

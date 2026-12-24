@@ -49,6 +49,13 @@ class Config : public QObject {
     Q_PROPERTY(int filmstripHeight READ filmstripHeight WRITE setFilmstripHeight NOTIFY changed)
     Q_PROPERTY(bool showHistogram READ showHistogram WRITE setShowHistogram NOTIFY changed)
 
+    // [cache]
+    Q_PROPERTY(int imageCacheMb READ imageCacheMb WRITE setImageCacheMb NOTIFY changed)
+    Q_PROPERTY(int preloadAhead READ preloadAhead WRITE setPreloadAhead NOTIFY changed)
+    Q_PROPERTY(int preloadBehind READ preloadBehind WRITE setPreloadBehind NOTIFY changed)
+    Q_PROPERTY(int thumbCacheMb READ thumbCacheMb WRITE setThumbCacheMb NOTIFY changed)
+    Q_PROPERTY(bool diskThumbCache READ diskThumbCache WRITE setDiskThumbCache NOTIFY changed)
+
     Q_PROPERTY(QString configPath READ configPath CONSTANT)
     Q_PROPERTY(QVariantMap keybinds READ keybinds NOTIFY keybindsChanged)
 
@@ -91,6 +98,12 @@ public:
     int filmstripHeight() const { return m_filmstripHeight; }
     bool showHistogram() const { return m_showHistogram; }
 
+    int imageCacheMb() const { return m_imageCacheMb; }
+    int preloadAhead() const { return m_preloadAhead; }
+    int preloadBehind() const { return m_preloadBehind; }
+    int thumbCacheMb() const { return m_thumbCacheMb; }
+    bool diskThumbCache() const { return m_diskThumbCache; }
+
     void setAutoScaleMode(const QString &v);
     void setPersistZoom(bool v);
     void setPersistPan(bool v);
@@ -125,6 +138,12 @@ public:
     void setFilmstripHeight(int v);
     void setShowHistogram(bool v);
 
+    void setImageCacheMb(int v);
+    void setPreloadAhead(int v);
+    void setPreloadBehind(int v);
+    void setThumbCacheMb(int v);
+    void setDiskThumbCache(bool v);
+
     QVariantMap keybinds() const;
     Q_INVOKABLE QString keybind(const QString &action) const;
     Q_INVOKABLE void setKeybind(const QString &action, const QString &sequence);
@@ -144,6 +163,7 @@ signals:
     void sortChanged();
     void recursiveChanged();
     void colorManagementChanged();
+    void cacheConfigChanged();
 
 private:
     void rearmWatcher();
@@ -193,6 +213,13 @@ private:
     int m_folderTreeWidth = 250;
     int m_filmstripHeight = 104;
     bool m_showHistogram = true;
+
+    // [cache]
+    int m_imageCacheMb = 512;
+    int m_preloadAhead = 3;
+    int m_preloadBehind = 2;
+    int m_thumbCacheMb = 64;
+    bool m_diskThumbCache = true;
 
     QHash<QString, QString> m_keybinds;
 };

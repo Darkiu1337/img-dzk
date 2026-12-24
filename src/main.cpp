@@ -73,7 +73,7 @@ int main(int argc, char *argv[]) {
     Config config;
     auto *mediaProvider = new MediaImageProvider();
     auto *thumbProvider = new ThumbImageProvider();
-    Backend backend(&config, mediaProvider);
+    Backend backend(&config, mediaProvider, thumbProvider);
 
     QQmlApplicationEngine engine;
     engine.addImageProvider("media", mediaProvider);

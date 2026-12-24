@@ -1,22 +1,30 @@
 #pragma once
 
 #include <QCache>
+#include <QHash>
 #include <QImage>
+#include <QList>
 #include <QMutex>
 #include <QQuickAsyncImageProvider>
-#include <QSet>
 #include <QStringList>
 #include <QThreadPool>
+#include <functional>
 
 class ImageEditor;
 
-// Thread-safe async full-resolution image provider with LRU cache and neighbor prefetching.
+// Thread-safe async full-resolution image provider with LRU cache and deduplicated neighbor prefetching.
 class MediaImageProvider : public QQuickAsyncImageProvider {
 public:
+    using DecodeCallback = std::function<void(const QImage &, const QString &)>;
+
     explicit MediaImageProvider(ImageEditor *editor = nullptr);
 
     void setColorManagement(bool enabled);
     bool colorManagement() const;
+
+    void setMaxCacheMb(int mb);
+    int maxCacheMb() const;
+    int cacheUsageKb() const;
 
     void setEditor(ImageEditor *editor);
     void invalidatePath(const QString &path);
@@ -30,12 +38,14 @@ public:
     // Exposed so MetadataExtractor can reuse cached decoded images for histograms.
     QImage cachedImage(const QString &path) const;
     void insertCached(const QString &path, const QImage &image);
+    void finishDecode(const QString &path, const QImage &image, const QString &error);
 
 private:
     ImageEditor *m_editor = nullptr;
     mutable QMutex m_mutex;
     QCache<QString, QImage> m_cache; // cost in KB
-    QSet<QString> m_inFlight;
+    QHash<QString, QList<DecodeCallback>> m_waiters;
+    int m_maxCacheMb = 512;
     bool m_applyIcc = true;
     QThreadPool m_pool;
 };
@@ -45,6 +55,17 @@ class ThumbImageProvider : public QQuickAsyncImageProvider {
 public:
     ThumbImageProvider();
 
+    void setMaxCacheMb(int mb);
+    int maxCacheMb() const;
+    int cacheUsageKb() const;
+
+    void setDiskCacheEnabled(bool enabled);
+    bool diskCacheEnabled() const;
+
+    void clearMemoryCache();
+    qint64 diskCacheBytes() const;
+    qint64 clearDiskCache();
+
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &requestedSize) override;
     static QString cacheDir();
     static QString diskCachePath(const QString &path, const QString &mtimeKey);
@@ -52,5 +73,7 @@ public:
 private:
     mutable QMutex m_mutex;
     QCache<QString, QImage> m_cache; // cost in KB
+    int m_maxCacheMb = 64;
+    bool m_diskCacheEnabled = true;
     QThreadPool m_pool;
 };

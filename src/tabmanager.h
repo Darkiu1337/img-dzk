@@ -52,8 +52,8 @@ public:
     void applySortAndRecursive(const QString &sortMode, bool ascending, bool recursive);
 
     // Returns {tabIndex, fileIndex}.
-    QPair<int, int> openPath(const QString &path);
-    void navigateActiveTabToFolder(const QString &folderPath, bool openInNewTab);
+    QPair<int, int> openPath(const QString &path, bool resetView = false);
+    void navigateActiveTabToFolder(const QString &folderPath, bool openInNewTab, bool resetView = false);
 
     Q_INVOKABLE void setActiveTabIndex(int index);
     Q_INVOKABLE void closeTab(int index);
