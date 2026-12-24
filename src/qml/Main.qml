@@ -110,18 +110,60 @@ ApplicationWindow {
             }
         }
     }
-    Shortcut { sequence: "Shift+Left"; enabled: win.singleKeyEnabled && !canvas.cropMode && !canvas.isVideo; onActivated: canvas.panBy(config.panStepPx * 3, 0) }
-    Shortcut { sequence: "Shift+Right"; enabled: win.singleKeyEnabled && !canvas.cropMode && !canvas.isVideo; onActivated: canvas.panBy(-config.panStepPx * 3, 0) }
-    Shortcut { sequence: "Shift+Up"; enabled: win.singleKeyEnabled && !canvas.cropMode && !canvas.isVideo; onActivated: canvas.panBy(0, config.panStepPx * 3) }
-    Shortcut { sequence: "Shift+Down"; enabled: win.singleKeyEnabled && !canvas.cropMode && !canvas.isVideo; onActivated: canvas.panBy(0, -config.panStepPx * 3) }
+    Shortcut { sequence: "Shift+Left"; enabled: win.singleKeyEnabled && !canvas.cropMode; onActivated: canvas.panBy(config.panStepPx * 3, 0) }
+    Shortcut { sequence: "Shift+Right"; enabled: win.singleKeyEnabled && !canvas.cropMode; onActivated: canvas.panBy(-config.panStepPx * 3, 0) }
+    Shortcut { sequence: "Shift+Up"; enabled: win.singleKeyEnabled && !canvas.cropMode; onActivated: canvas.panBy(0, config.panStepPx * 3) }
+    Shortcut { sequence: "Shift+Down"; enabled: win.singleKeyEnabled && !canvas.cropMode; onActivated: canvas.panBy(0, -config.panStepPx * 3) }
 
-    // Zoom & View
-    Shortcut { sequence: config.keybind("zoom_in"); enabled: win.singleKeyEnabled && !canvas.isVideo; onActivated: canvas.zoomBy(config.zoomStepFactor) }
-    Shortcut { sequence: config.keybind("zoom_in_alt"); enabled: win.singleKeyEnabled && !canvas.isVideo; onActivated: canvas.zoomBy(config.zoomStepFactor) }
-    Shortcut { sequence: config.keybind("zoom_out"); enabled: win.singleKeyEnabled && !canvas.isVideo; onActivated: canvas.zoomBy(1.0 / config.zoomStepFactor) }
-    Shortcut { sequence: config.keybind("zoom_fit"); enabled: win.singleKeyEnabled && !canvas.isVideo; onActivated: canvas.applyAutoFit() }
-    Shortcut { sequence: config.keybind("zoom_fit_alt"); enabled: win.singleKeyEnabled && !canvas.isVideo; onActivated: canvas.applyAutoFit() }
-    Shortcut { sequence: config.keybind("zoom_original"); enabled: win.singleKeyEnabled && !canvas.isVideo; onActivated: canvas.setActualSize() }
+    // Zoom & View (supports both images and videos)
+    Shortcut {
+        sequence: config.keybind("zoom_in")
+        enabled: win.singleKeyEnabled
+        onActivated: {
+            canvas.zoomBy(config.zoomStepFactor)
+            if (canvas.isVideo) win.showOsd(Math.round(canvas.zoom * 100) + "%")
+        }
+    }
+    Shortcut {
+        sequence: config.keybind("zoom_in_alt")
+        enabled: win.singleKeyEnabled
+        onActivated: {
+            canvas.zoomBy(config.zoomStepFactor)
+            if (canvas.isVideo) win.showOsd(Math.round(canvas.zoom * 100) + "%")
+        }
+    }
+    Shortcut {
+        sequence: config.keybind("zoom_out")
+        enabled: win.singleKeyEnabled
+        onActivated: {
+            canvas.zoomBy(1.0 / config.zoomStepFactor)
+            if (canvas.isVideo) win.showOsd(Math.round(canvas.zoom * 100) + "%")
+        }
+    }
+    Shortcut {
+        sequence: config.keybind("zoom_fit")
+        enabled: win.singleKeyEnabled
+        onActivated: {
+            canvas.applyAutoFit()
+            if (canvas.isVideo) win.showOsd("100%")
+        }
+    }
+    Shortcut {
+        sequence: config.keybind("zoom_fit_alt")
+        enabled: win.singleKeyEnabled
+        onActivated: {
+            canvas.applyAutoFit()
+            if (canvas.isVideo) win.showOsd("100%")
+        }
+    }
+    Shortcut {
+        sequence: config.keybind("zoom_original")
+        enabled: win.singleKeyEnabled
+        onActivated: {
+            canvas.setActualSize()
+            if (canvas.isVideo) win.showOsd("100%")
+        }
+    }
     Shortcut { sequence: config.keybind("zoom_fit_width"); enabled: win.singleKeyEnabled && !canvas.isVideo; onActivated: canvas.setFitWidth() }
     Shortcut {
         sequence: config.keybind("toggle_persist_zoom")
@@ -293,6 +335,8 @@ ApplicationWindow {
                 MediaCanvas {
                     id: canvas
                     anchors.fill: parent
+                    keepCursorVisible: videoHud.interacting || filmstrip.shouldShow
+                                       || settingsDialog.opened || resizeDialog.opened || helpOverlay.opened
                     onToggleFullscreenRequested: win.toggleFullscreen()
                     onVideoOsd: function(t) { win.showOsd(t) }
                     onPointerMoved: if (canvas.isVideo) videoHud.poke()

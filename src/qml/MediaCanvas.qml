@@ -13,6 +13,35 @@ Item {
     property string lastLoadedPath: ""
     property string lastLoadedKind: "none"
     property bool animatedPaused: false
+    property bool keepCursorVisible: false
+    property bool cursorHidden: false
+
+    Timer {
+        id: cursorHideTimer
+        interval: 1800
+        repeat: false
+        onTriggered: {
+            if (root.isVideo && interactArea.containsMouse && !root.keepCursorVisible && !interactArea.pressed)
+                root.cursorHidden = true
+        }
+    }
+
+    function wakeCursor() {
+        root.cursorHidden = false
+        if (root.isVideo && interactArea.containsMouse && !root.keepCursorVisible)
+            cursorHideTimer.restart()
+        else
+            cursorHideTimer.stop()
+    }
+
+    onIsVideoChanged: {
+        root.cursorHidden = false
+        cursorHideTimer.stop()
+    }
+
+    onKeepCursorVisibleChanged: {
+        wakeCursor()
+    }
 
     // Reference to lazily loaded MpvVideoItem (null until first video).
     property var videoItem: videoLoader.item
@@ -122,6 +151,14 @@ Item {
     }
 
     function applyAutoFit() {
+        if (root.isVideo) {
+            root.zoom = 1.0
+            root.panX = 0
+            root.panY = 0
+            root.userTransformed = false
+            backend.setViewTransform(1.0, 0, 0, false)
+            return
+        }
         const w = root.mediaWidth
         const h = root.mediaHeight
         if (w <= 0 || h <= 0) return
@@ -156,9 +193,11 @@ Item {
     }
 
     function zoomBy(factor, anchorX, anchorY) {
-        if (!backend.hasFile || root.mediaWidth <= 0) return
+        if (!backend.hasFile || (!root.isVideo && root.mediaWidth <= 0)) return
         const oldZoom = root.zoom
-        const newZoom = Math.max(0.05, Math.min(32.0, oldZoom * factor))
+        const minZoom = root.isVideo ? 0.25 : 0.05
+        const maxZoom = root.isVideo ? 16.0 : 32.0
+        const newZoom = Math.max(minZoom, Math.min(maxZoom, oldZoom * factor))
         if (Math.abs(newZoom - oldZoom) < 0.0001) return
 
         // Zoom toward cursor position (or center if omitted).
@@ -353,9 +392,15 @@ Item {
     }
 
     // Lazily instantiated libmpv OpenGL video surface (only loaded after first video!)
+    // Uses GPU transform scaling so zooming keeps the FBO screen-sized and fast.
     Loader {
         id: videoLoader
-        anchors.fill: parent
+        width: root.width
+        height: root.height
+        x: root.panX
+        y: root.panY
+        transformOrigin: Item.Center
+        scale: root.zoom
         active: backend.hasLoadedVideo
         visible: root.isVideo
         sourceComponent: MpvVideoItem {
@@ -398,7 +443,11 @@ Item {
         visible: backend.hasFile && !root.cropMode
         acceptedButtons: Qt.LeftButton
         hoverEnabled: true
-        cursorShape: pressed ? Qt.ClosedHandCursor : (root.isVideo ? Qt.ArrowCursor : Qt.OpenHandCursor)
+        cursorShape: root.cursorHidden
+                     ? Qt.BlankCursor
+                     : (pressed ? Qt.ClosedHandCursor
+                                : (root.isVideo ? (root.zoom > 1.01 ? Qt.OpenHandCursor : Qt.ArrowCursor)
+                                                : Qt.OpenHandCursor))
 
         property real startX: 0
         property real startY: 0
@@ -406,7 +455,17 @@ Item {
         property double startPanY: 0
         property bool dragged: false
 
+        onContainsMouseChanged: {
+            if (containsMouse) {
+                root.wakeCursor()
+            } else {
+                root.cursorHidden = false
+                cursorHideTimer.stop()
+            }
+        }
+
         onPressed: function(mouse) {
+            root.wakeCursor()
             startX = mouse.x
             startY = mouse.y
             startPanX = root.panX
@@ -415,18 +474,19 @@ Item {
         }
 
         onPositionChanged: function(mouse) {
-            if (root.isVideo) {
+            root.wakeCursor()
+            if (root.isVideo)
                 root.pointerMoved()
-                return
-            }
             if (!pressed) return
             const dx = mouse.x - startX
             const dy = mouse.y - startY
-            if (Math.abs(dx) > 2 || Math.abs(dy) > 2)
+            if (!dragged && Math.hypot(dx, dy) > 4)
                 dragged = true
-            root.panX = startPanX + dx
-            root.panY = startPanY + dy
-            root.userTransformed = true
+            if (dragged) {
+                root.panX = startPanX + dx
+                root.panY = startPanY + dy
+                root.userTransformed = true
+            }
         }
 
         onReleased: {
@@ -455,15 +515,21 @@ Item {
         }
 
         onWheel: function(wheel) {
+            root.wakeCursor()
+            const hasCtrl = (wheel.modifiers & Qt.ControlModifier) !== 0
             if (root.isVideo) {
-                if (videoLoader.item) {
+                if (hasCtrl) {
+                    const vFactor = wheel.angleDelta.y > 0 ? config.zoomStepFactor : (1.0 / config.zoomStepFactor)
+                    root.zoomBy(vFactor, wheel.x, wheel.y)
+                    root.videoOsd(Math.round(root.zoom * 100) + "%")
+                } else if (videoLoader.item) {
                     const delta = wheel.angleDelta.y > 0 ? config.volumeStep : -config.volumeStep
                     videoLoader.item.adjustVolume(delta)
                     root.videoOsd("Volume " + Math.round(videoLoader.item.volume) + "%")
                 }
                 return
             }
-            if (config.wheelAction === "navigate") {
+            if (!hasCtrl && config.wheelAction === "navigate") {
                 if (wheel.angleDelta.y > 0) backend.prevFile()
                 else if (wheel.angleDelta.y < 0) backend.nextFile()
                 return
