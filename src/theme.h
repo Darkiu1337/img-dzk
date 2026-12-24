@@ -10,7 +10,7 @@
 #include <QVariantMap>
 
 // Follows the Omarchy theme live: its whole palette, whether it is light or
-// dark, Hyprland's window rounding as radius, and derived Rune-style surfaces.
+// dark, Hyprland's window rounding as radius, and precomputed Rune-style surfaces.
 class Theme : public QObject {
     Q_OBJECT
     Q_PROPERTY(QColor accent READ accent NOTIFY changed)
@@ -20,7 +20,12 @@ class Theme : public QObject {
     Q_PROPERTY(QColor canvasBackground READ canvasBackground NOTIFY changed)
     Q_PROPERTY(QColor surface READ surface NOTIFY changed)
     Q_PROPERTY(QColor surfaceElevated READ surfaceElevated NOTIFY changed)
+    Q_PROPERTY(QColor surfaceElevatedHover READ surfaceElevatedHover NOTIFY changed)
+    Q_PROPERTY(QColor surfaceElevatedPressed READ surfaceElevatedPressed NOTIFY changed)
+    Q_PROPERTY(QColor surfaceRecessed READ surfaceRecessed NOTIFY changed)
     Q_PROPERTY(QColor surfaceHover READ surfaceHover NOTIFY changed)
+    Q_PROPERTY(QColor ghostPressed READ ghostPressed NOTIFY changed)
+    Q_PROPERTY(QColor surfaceHighlight READ surfaceHighlight NOTIFY changed)
     Q_PROPERTY(QColor borderSubtle READ borderSubtle NOTIFY changed)
     Q_PROPERTY(QColor borderStrong READ borderStrong NOTIFY changed)
     Q_PROPERTY(QColor textSecondary READ textSecondary NOTIFY changed)
@@ -31,30 +36,43 @@ class Theme : public QObject {
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
     Q_PROPERTY(bool light READ light NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
+    Q_PROPERTY(int controlRadius READ controlRadius NOTIFY changed)
+    Q_PROPERTY(int panelRadius READ panelRadius NOTIFY changed)
+    Q_PROPERTY(QString uiFont READ uiFont CONSTANT)
+    Q_PROPERTY(QString monoFont READ monoFont CONSTANT)
 
 public:
     explicit Theme(const QString &currentDirectory = {}, QObject *parent = nullptr,
                    const QString &hyprctl = {}, const QString &hyprlandEvents = {});
     ~Theme() override;
 
-    QColor accent() const { return color("accent"); }
-    QColor accentForeground() const;
-    QColor background() const { return color("background"); }
-    QColor foreground() const { return color("foreground"); }
-    QColor canvasBackground() const;
-    QColor surface() const;
-    QColor surfaceElevated() const;
-    QColor surfaceHover() const;
-    QColor borderSubtle() const;
-    QColor borderStrong() const;
-    QColor textSecondary() const;
-    QColor textMuted() const;
-    QColor danger() const { return color("red"); }
-    QColor success() const { return color("green"); }
-    QColor warning() const { return color("yellow"); }
+    QColor accent() const { return m_accent; }
+    QColor accentForeground() const { return m_accentForeground; }
+    QColor background() const { return m_background; }
+    QColor foreground() const { return m_foreground; }
+    QColor canvasBackground() const { return m_canvasBackground; }
+    QColor surface() const { return m_surface; }
+    QColor surfaceElevated() const { return m_surfaceElevated; }
+    QColor surfaceElevatedHover() const { return m_surfaceElevatedHover; }
+    QColor surfaceElevatedPressed() const { return m_surfaceElevatedPressed; }
+    QColor surfaceRecessed() const { return m_surfaceRecessed; }
+    QColor surfaceHover() const { return m_surfaceHover; }
+    QColor ghostPressed() const { return m_ghostPressed; }
+    QColor surfaceHighlight() const { return m_surfaceHighlight; }
+    QColor borderSubtle() const { return m_borderSubtle; }
+    QColor borderStrong() const { return m_borderStrong; }
+    QColor textSecondary() const { return m_textSecondary; }
+    QColor textMuted() const { return m_textMuted; }
+    QColor danger() const { return m_danger; }
+    QColor success() const { return m_success; }
+    QColor warning() const { return m_warning; }
     QVariantMap colors() const;
     bool light() const { return m_light; }
     int radius() const { return m_radius; }
+    int controlRadius() const;
+    int panelRadius() const;
+    QString uiFont() const { return m_uiFont; }
+    QString monoFont() const { return m_monoFont; }
 
     struct Palette {
         QHash<QString, QColor> colors;
@@ -67,12 +85,38 @@ signals:
 
 private:
     QColor color(const QString &key) const;
+    void recomputeDerivedColors();
     void reload();
     void refreshRounding();
 
     QString m_directory;
+    QString m_uiFont;
+    QString m_monoFont;
     QHash<QString, QColor> m_colors;
     bool m_light = false;
+
+    // Precomputed derived colors for zero-overhead property reads during hovers & animations.
+    QColor m_accent;
+    QColor m_accentForeground;
+    QColor m_background;
+    QColor m_foreground;
+    QColor m_canvasBackground;
+    QColor m_surface;
+    QColor m_surfaceElevated;
+    QColor m_surfaceElevatedHover;
+    QColor m_surfaceElevatedPressed;
+    QColor m_surfaceRecessed;
+    QColor m_surfaceHover;
+    QColor m_ghostPressed;
+    QColor m_surfaceHighlight;
+    QColor m_borderSubtle;
+    QColor m_borderStrong;
+    QColor m_textSecondary;
+    QColor m_textMuted;
+    QColor m_danger;
+    QColor m_success;
+    QColor m_warning;
+
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
     QString m_hyprctl;

@@ -365,6 +365,7 @@ private slots:
 
         engine.addImageProvider("media", mediaProvider);
         engine.addImageProvider("thumb", thumbProvider);
+        engine.addImageProvider("icon", new IconImageProvider());
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("config", &config);
         engine.rootContext()->setContextProperty("backend", &backend);
@@ -540,6 +541,10 @@ private slots:
         QVERIFY(!tree.data(tree.index(imgRow), FolderTreeModel::IsDirRole).toBool());
         QVERIFY(!tree.data(tree.index(imgRow), FolderTreeModel::SizeTextRole).toString().isEmpty());
         QVERIFY(!tree.data(tree.index(imgRow), FolderTreeModel::CreatedTextRole).toString().isEmpty());
+        QVERIFY(tree.data(tree.index(imgRow), FolderTreeModel::ThumbUrlRole).toString().startsWith("image://thumb/"));
+        const int dirRow = tree.rowOfPath(subDir);
+        QVERIFY(dirRow >= 0);
+        QVERIFY(tree.data(tree.index(dirRow), FolderTreeModel::ThumbUrlRole).toString().isEmpty());
 
         // Sorting by size descending orders the larger PNG before the 4-byte MP4 stub.
         tree.setSortOptions("size", false);
@@ -547,10 +552,25 @@ private slots:
         tree.setSortOptions("size", true);
         QVERIFY(tree.rowOfPath(vidPath) < tree.rowOfPath(imgPath));
 
-        // toggleExpand collapses the subfolder cleanly.
+        // toggleExpand collapses/re-expands the subfolder surgically without full reset.
         const int collapseRow = tree.rowOfPath(subDir);
+        QSignalSpy resetSpy(&tree, &QAbstractItemModel::modelReset);
         tree.toggleExpand(collapseRow);
+        QCOMPARE(resetSpy.count(), 0);
         QCOMPARE(tree.rowOfPath(imgPath), -1);
+        tree.toggleExpand(collapseRow);
+        QCOMPARE(resetSpy.count(), 0);
+        QVERIFY(tree.rowOfPath(imgPath) >= 0);
+
+        // IconImageProvider renders and caches crisp vector icons.
+        IconImageProvider icons;
+        QSize iconSz;
+        const QImage ic1 = icons.requestImage("folder/28/e4e4e7", &iconSz, QSize(28, 28));
+        QVERIFY(!ic1.isNull());
+        QCOMPARE(ic1.size(), QSize(28, 28));
+        QCOMPARE(iconSz, QSize(28, 28));
+        const QImage ic2 = icons.requestImage("folder/28/e4e4e7", &iconSz, QSize(28, 28));
+        QVERIFY(!ic2.isNull());
     }
 
     void cacheSettingsAndPrefetchDeduplication() {

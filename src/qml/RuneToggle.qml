@@ -1,6 +1,6 @@
 import QtQuick
 
-// Minimal Rune-style boolean toggle switch.
+// Tactile Rune-style pill toggle switch.
 Item {
     id: root
     property bool checked: false
@@ -8,7 +8,7 @@ Item {
     property string description: ""
     signal toggled(bool value)
 
-    implicitHeight: description.length > 0 ? 40 : 28
+    implicitHeight: description.length > 0 ? 42 : 30
     implicitWidth: 260
 
     Row {
@@ -18,12 +18,14 @@ Item {
         Column {
             width: Math.max(80, parent.width - switchTrack.width - 12)
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 1
+            spacing: 2
 
             Text {
                 width: parent.width
                 text: root.label
                 font.pixelSize: 12
+                font.weight: Font.Medium
+                font.family: theme.uiFont
                 color: theme.foreground
                 elide: Text.ElideRight
             }
@@ -32,6 +34,7 @@ Item {
                 visible: root.description.length > 0
                 text: root.description
                 font.pixelSize: 11
+                font.family: theme.uiFont
                 color: theme.textMuted
                 elide: Text.ElideRight
             }
@@ -39,30 +42,38 @@ Item {
 
         Rectangle {
             id: switchTrack
-            width: 34
-            height: 18
+            width: 36
+            height: 20
             anchors.verticalCenter: parent.verticalCenter
-            radius: 9
+            radius: 10
             color: root.checked ? theme.accent : Qt.tint(theme.surface, theme.surfaceHover)
             border.width: 1
-            border.color: root.checked ? theme.accent : theme.borderStrong
+            border.color: {
+                if (root.checked) return theme.accent
+                return toggleMouse.containsMouse ? theme.foreground : theme.borderStrong
+            }
 
             Behavior on color { ColorAnimation { duration: 120 } }
+            Behavior on border.color { ColorAnimation { duration: 100 } }
 
             Rectangle {
-                width: 12
-                height: 12
-                radius: 6
+                width: 14
+                height: 14
+                radius: 7
                 y: 2
                 x: root.checked ? 19 : 2
                 color: root.checked ? theme.accentForeground : theme.foreground
+                border.width: root.checked ? 0 : 1
+                border.color: Qt.rgba(0, 0, 0, 0.18)
                 Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
             }
         }
     }
 
     MouseArea {
+        id: toggleMouse
         anchors.fill: parent
+        hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: root.toggled(!root.checked)
     }

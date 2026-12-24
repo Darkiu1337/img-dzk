@@ -4,6 +4,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -66,6 +68,21 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl,
              const QString &hyprlandEvents)
     : QObject(parent),
       m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+    const QStringList installed = QFontDatabase::families();
+    auto pickFont = [&](std::initializer_list<const char *> prefs, const QString &fallback) {
+        for (const char *name : prefs) {
+            const QString s = QString::fromLatin1(name);
+            if (installed.contains(s, Qt::CaseInsensitive))
+                return s;
+        }
+        return fallback;
+    };
+    m_uiFont = pickFont({"Adwaita Sans", "Inter", "Segoe UI Variable", "Open Sans", "Noto Sans"},
+                        QGuiApplication::font().family());
+    m_monoFont = pickFont({"JetBrainsMono Nerd Font", "JetBrains Mono", "Adwaita Mono",
+                           "Maple Mono NF CN", "DejaVu Sans Mono"},
+                          QStringLiteral("monospace"));
+
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -117,6 +134,7 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl,
     });
     if (!events.isEmpty())
         m_events.connectToServer(events, QIODevice::ReadOnly);
+    recomputeDerivedColors();
     refreshRounding();
     reload();
 }
@@ -192,45 +210,41 @@ QVariantMap Theme::colors() const {
     return out;
 }
 
-QColor Theme::accentForeground() const {
-    return luminance(accent()) > .179 ? QColor("#0a0a0c") : QColor("#ffffff");
+void Theme::recomputeDerivedColors() {
+    m_accent = color("accent");
+    m_background = color("background");
+    m_foreground = color("foreground");
+    m_danger = color("red");
+    m_success = color("green");
+    m_warning = color("yellow");
+    m_accentForeground = luminance(m_accent) > .179 ? QColor("#0a0a0c") : QColor("#ffffff");
+
+    m_canvasBackground = m_light ? blend(m_background, QColor("#d9dce2"), 0.25)
+                                 : blend(m_background, QColor("#000000"), 0.35);
+    m_surface = m_light ? blend(m_background, QColor("#ffffff"), 0.45)
+                        : blend(m_background, m_foreground, 0.045);
+    m_surfaceElevated = m_light ? blend(m_background, QColor("#ffffff"), 0.72)
+                                : blend(m_background, m_foreground, 0.085);
+    m_surfaceElevatedHover = blend(m_surfaceElevated, m_foreground, m_light ? 0.07 : 0.09);
+    m_surfaceElevatedPressed = blend(m_surfaceElevated, m_foreground, m_light ? 0.12 : 0.15);
+    m_surfaceRecessed = m_light ? blend(m_background, m_foreground, 0.06)
+                                : blend(m_background, QColor("#000000"), 0.42);
+    m_surfaceHover = withAlpha(m_foreground, m_light ? 0.07 : 0.09);
+    m_ghostPressed = withAlpha(m_foreground, m_light ? 0.12 : 0.15);
+    m_surfaceHighlight = m_light ? withAlpha(QColor("#ffffff"), 0.70)
+                                 : withAlpha(QColor("#ffffff"), 0.07);
+    m_borderSubtle = withAlpha(m_foreground, m_light ? 0.12 : 0.11);
+    m_borderStrong = withAlpha(m_foreground, m_light ? 0.24 : 0.22);
+    m_textSecondary = withAlpha(m_foreground, m_light ? 0.74 : 0.72);
+    m_textMuted = withAlpha(m_foreground, m_light ? 0.50 : 0.48);
 }
 
-QColor Theme::canvasBackground() const {
-    const QColor bg = background();
-    return m_light ? blend(bg, QColor("#d9dce2"), 0.25) : blend(bg, QColor("#000000"), 0.35);
+int Theme::controlRadius() const {
+    return std::clamp(m_radius > 0 ? m_radius : 6, 4, 8);
 }
 
-QColor Theme::surface() const {
-    const QColor bg = background();
-    const QColor fg = foreground();
-    return m_light ? blend(bg, QColor("#ffffff"), 0.45) : blend(bg, fg, 0.045);
-}
-
-QColor Theme::surfaceElevated() const {
-    const QColor bg = background();
-    const QColor fg = foreground();
-    return m_light ? blend(bg, QColor("#ffffff"), 0.72) : blend(bg, fg, 0.085);
-}
-
-QColor Theme::surfaceHover() const {
-    return withAlpha(foreground(), m_light ? 0.07 : 0.09);
-}
-
-QColor Theme::borderSubtle() const {
-    return withAlpha(foreground(), m_light ? 0.12 : 0.11);
-}
-
-QColor Theme::borderStrong() const {
-    return withAlpha(foreground(), m_light ? 0.24 : 0.22);
-}
-
-QColor Theme::textSecondary() const {
-    return withAlpha(foreground(), m_light ? 0.74 : 0.72);
-}
-
-QColor Theme::textMuted() const {
-    return withAlpha(foreground(), m_light ? 0.50 : 0.48);
+int Theme::panelRadius() const {
+    return std::clamp(m_radius > 0 ? m_radius + 2 : 10, 6, 14);
 }
 
 void Theme::reload() {
@@ -254,6 +268,7 @@ void Theme::reload() {
     if (palette.colors != m_colors || light != m_light) {
         m_colors = palette.colors;
         m_light = light;
+        recomputeDerivedColors();
         emit changed();
     }
 }

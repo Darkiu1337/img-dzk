@@ -55,6 +55,21 @@ Backend::Backend(Config *config, MediaImageProvider *mediaProvider,
         applyCacheConfig();
         prefetchNeighbors();
     });
+    m_lastShowInfoSidebar = m_config->showInfoSidebar();
+    m_lastShowHistogram = m_config->showHistogram();
+    connect(m_config, &Config::changed, this, [this] {
+        const bool infoNow = m_config->showInfoSidebar();
+        const bool histNow = m_config->showHistogram();
+        const bool infoOpened = infoNow && !m_lastShowInfoSidebar;
+        const bool histEnabled = histNow && !m_lastShowHistogram && infoNow;
+        m_lastShowInfoSidebar = infoNow;
+        m_lastShowHistogram = histNow;
+        if (infoOpened && !m_currentPath.isEmpty() && m_metadataPath != m_currentPath) {
+            refreshMetadata();
+        } else if (histEnabled && !m_currentPath.isEmpty()) {
+            refreshHistogram();
+        }
+    });
 
     connect(&m_editor, &ImageEditor::changed, this, [this] {
         emit activeImageUrlChanged();
@@ -238,6 +253,7 @@ void Backend::syncActiveFile() {
         m_currentFolderPath = tab ? tab->folderPath : QString();
         m_currentMediaKind = "none";
         m_currentMtime = 0;
+        m_metadataPath.clear();
         m_editor.setActiveFile({});
         m_metadata.clear();
         if (!m_currentFolderPath.isEmpty())
@@ -278,9 +294,13 @@ void Backend::syncActiveFile() {
 
 void Backend::refreshMetadata() {
     if (m_currentPath.isEmpty()) {
+        m_metadataPath.clear();
         m_metadata.clear();
         return;
     }
+    if (!m_config->showInfoSidebar())
+        return;
+    m_metadataPath = m_currentPath;
     QImage cached;
     if (m_mediaProvider && m_currentMediaKind != "video")
         cached = m_mediaProvider->cachedImage(m_currentPath);
@@ -290,10 +310,12 @@ void Backend::refreshMetadata() {
 }
 
 void Backend::refreshHistogram() {
-    if (m_currentPath.isEmpty() || m_currentMediaKind == "video" || !m_config->showHistogram())
+    if (m_currentPath.isEmpty() || m_currentMediaKind == "video"
+        || !m_config->showInfoSidebar() || !m_config->showHistogram())
         return;
-    if (m_metadata.hasHistogram())
+    if (m_metadataPath == m_currentPath && m_metadata.hasHistogram())
         return;
+    m_metadataPath = m_currentPath;
     QImage cached;
     if (m_editor.hasActiveEditsFor(m_currentPath))
         cached = m_editor.workingImage();

@@ -155,6 +155,9 @@ private:
     PortalFilePicker m_picker;
 
     QString m_currentPath;
+    QString m_metadataPath;
+    bool m_lastShowInfoSidebar = false;
+    bool m_lastShowHistogram = true;
     QString m_currentFileName;
     QString m_currentFolderPath;
     QString m_currentMediaKind = "none";

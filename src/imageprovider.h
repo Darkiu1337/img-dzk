@@ -6,6 +6,7 @@
 #include <QList>
 #include <QMutex>
 #include <QQuickAsyncImageProvider>
+#include <QQuickImageProvider>
 #include <QStringList>
 #include <QThreadPool>
 #include <functional>
@@ -76,4 +77,16 @@ private:
     int m_maxCacheMb = 64;
     bool m_diskCacheEnabled = true;
     QThreadPool m_pool;
+};
+
+// Thread-safe cached SVG icon provider serving crisp Lucide-style stroke icons
+// at image://icon/<name>/<px>/<rrggbb> without per-hover QML XML parsing.
+class IconImageProvider : public QQuickImageProvider {
+public:
+    IconImageProvider();
+    QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
+
+private:
+    mutable QMutex m_mutex;
+    QCache<QString, QImage> m_cache; // cost in KB
 };

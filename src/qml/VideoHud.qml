@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Sleek floating bottom playback bar for libmpv videos.
+// Sleek floating glass playback bar for libmpv videos.
 Rectangle {
     id: root
     property var player: null
@@ -12,10 +12,13 @@ Rectangle {
     property bool hovered: hudHover.hovered
     readonly property bool interacting: hudHover.hovered || seekBar.pressed || volSlider.pressed
     readonly property bool shouldShow: active && (revealed || interacting)
+    readonly property bool compactHud: root.width < 490
+    readonly property bool ultraCompactHud: root.width < 365
 
     signal toggleFullscreen()
 
-    implicitHeight: 58
+    clip: true
+    implicitHeight: 62
     visible: active && opacity > 0.01
     enabled: shouldShow
     opacity: shouldShow ? 1.0 : 0.0
@@ -25,10 +28,22 @@ Rectangle {
     }
     Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
-    radius: Math.min(8, theme.radius + 2)
+    radius: theme.panelRadius + 2
     color: Qt.rgba(theme.surfaceElevated.r, theme.surfaceElevated.g, theme.surfaceElevated.b, 0.92)
     border.width: 1
     border.color: theme.borderStrong
+
+    // Subtle 1px top specular highlight
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.leftMargin: parent.radius
+        anchors.rightMargin: parent.radius
+        anchors.topMargin: 1
+        height: 1
+        color: theme.surfaceHighlight
+    }
 
     function poke() {
         if (!active) return
@@ -90,11 +105,11 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        anchors.topMargin: 6
-        anchors.bottomMargin: 6
-        spacing: 2
+        anchors.leftMargin: root.compactHud ? 10 : 14
+        anchors.rightMargin: root.compactHud ? 10 : 14
+        anchors.topMargin: 7
+        anchors.bottomMargin: 7
+        spacing: 3
 
         // Seek bar
         Slider {
@@ -124,10 +139,12 @@ Rectangle {
             handle: Rectangle {
                 x: seekBar.leftPadding + seekBar.visualPosition * (seekBar.availableWidth - width)
                 y: seekBar.topPadding + seekBar.availableHeight / 2 - height / 2
-                width: seekBar.hovered || seekBar.pressed ? 12 : 8
+                width: seekBar.hovered || seekBar.pressed ? 14 : 10
                 height: width
                 radius: width / 2
                 color: theme.accent
+                border.width: 2
+                border.color: theme.foreground
                 Behavior on width { NumberAnimation { duration: 100 } }
             }
         }
@@ -135,37 +152,46 @@ Rectangle {
         // Transport controls row
         RowLayout {
             Layout.fillWidth: true
-            spacing: 6
+            spacing: root.compactHud ? 3 : 5
 
             RuneButton {
                 compact: true
                 ghost: true
                 implicitWidth: 28
-                text: root.player && !root.player.paused ? "❚❚" : "▶"
+                implicitHeight: 28
+                iconName: root.player && !root.player.paused ? "pause" : "play"
+                iconSize: 13
                 tooltip: "Play / pause (Space)"
                 onClicked: if (root.player) root.player.togglePause()
             }
 
             RuneButton {
+                visible: !root.ultraCompactHud
                 compact: true
                 ghost: true
-                implicitWidth: 24
-                text: "‹"
+                implicitWidth: root.compactHud ? 24 : 26
+                implicitHeight: 26
+                iconName: "skip-back"
+                iconSize: 12
                 tooltip: "Previous frame (,)"
                 onClicked: if (root.player) root.player.stepFrameBackward()
             }
             RuneButton {
+                visible: !root.ultraCompactHud
                 compact: true
                 ghost: true
-                implicitWidth: 24
-                text: "›"
+                implicitWidth: root.compactHud ? 24 : 26
+                implicitHeight: 26
+                iconName: "skip-forward"
+                iconSize: 12
                 tooltip: "Next frame (.)"
                 onClicked: if (root.player) root.player.stepFrameForward()
             }
 
             Text {
+                Layout.leftMargin: root.compactHud ? 2 : 4
                 font.pixelSize: 11
-                font.family: "monospace"
+                font.family: theme.monoFont
                 color: theme.foreground
                 text: root.formatTime(root.player ? root.player.position : 0) + " / " +
                       root.formatTime(root.player ? root.player.duration : 0)
@@ -178,21 +204,25 @@ Rectangle {
                 compact: true
                 ghost: true
                 implicitWidth: 26
-                text: (root.player && root.player.muted) ? "✕" : "♪"
+                implicitHeight: 26
+                iconName: (root.player && root.player.muted) ? "volume-x" : "volume"
+                iconSize: 13
                 tooltip: "Mute (M)"
                 onClicked: if (root.player) root.player.toggleMute()
             }
             Text {
+                visible: !root.compactHud
                 font.pixelSize: 11
-                font.family: "monospace"
+                font.family: theme.monoFont
                 color: theme.textSecondary
                 text: (root.player ? Math.round(root.player.volume) : config.defaultVolume) + "%"
-                Layout.preferredWidth: 34
+                Layout.preferredWidth: 36
                 horizontalAlignment: Text.AlignRight
             }
             Slider {
                 id: volSlider
-                Layout.preferredWidth: 72
+                visible: !root.ultraCompactHud
+                Layout.preferredWidth: root.compactHud ? 52 : 74
                 Layout.preferredHeight: 16
                 from: 0
                 to: 130
@@ -237,12 +267,14 @@ Rectangle {
                 }
             }
 
-            // Loop toggle
+            // Loop toggle (collapses to icon-only on narrow/50%-tiled windows)
             RuneButton {
                 compact: true
                 ghost: !(root.player && root.player.loop)
                 active: root.player ? root.player.loop : config.loopVideo
-                text: "Loop"
+                iconName: "repeat"
+                iconSize: 12
+                text: root.compactHud ? "" : "Loop"
                 tooltip: "Toggle loop (L)"
                 onClicked: {
                     if (root.player) {
@@ -252,34 +284,16 @@ Rectangle {
                 }
             }
 
-            // Fullscreen toggle (pure QML corner brackets icon)
+            // Fullscreen toggle
             RuneButton {
-                id: fsBtn
                 compact: true
                 ghost: true
                 implicitWidth: 28
+                implicitHeight: 28
+                iconName: root.isFullscreen ? "minimize" : "maximize"
+                iconSize: 13
                 tooltip: root.isFullscreen ? "Exit fullscreen (Esc / F11)" : "Fullscreen (F11)"
                 onClicked: root.toggleFullscreen()
-
-                Item {
-                    anchors.centerIn: parent
-                    width: 12
-                    height: 12
-                    readonly property color strokeColor: fsBtn.hovered ? theme.foreground : theme.textSecondary
-
-                    // Top-left bracket
-                    Rectangle { x: root.isFullscreen ? 2 : 0; y: root.isFullscreen ? 2 : 0; width: 4; height: 1.5; color: parent.strokeColor }
-                    Rectangle { x: root.isFullscreen ? 2 : 0; y: root.isFullscreen ? 2 : 0; width: 1.5; height: 4; color: parent.strokeColor }
-                    // Top-right bracket
-                    Rectangle { x: root.isFullscreen ? 6 : 8; y: root.isFullscreen ? 2 : 0; width: 4; height: 1.5; color: parent.strokeColor }
-                    Rectangle { x: root.isFullscreen ? 8.5 : 10.5; y: root.isFullscreen ? 2 : 0; width: 1.5; height: 4; color: parent.strokeColor }
-                    // Bottom-left bracket
-                    Rectangle { x: root.isFullscreen ? 2 : 0; y: root.isFullscreen ? 8.5 : 10.5; width: 4; height: 1.5; color: parent.strokeColor }
-                    Rectangle { x: root.isFullscreen ? 2 : 0; y: root.isFullscreen ? 6 : 8; width: 1.5; height: 4; color: parent.strokeColor }
-                    // Bottom-right bracket
-                    Rectangle { x: root.isFullscreen ? 6 : 8; y: root.isFullscreen ? 8.5 : 10.5; width: 4; height: 1.5; color: parent.strokeColor }
-                    Rectangle { x: root.isFullscreen ? 8.5 : 10.5; y: root.isFullscreen ? 6 : 8; width: 1.5; height: 4; color: parent.strokeColor }
-                }
             }
         }
     }

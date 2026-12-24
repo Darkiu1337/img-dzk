@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QHash>
 #include <QList>
 #include <QSet>
 #include <QString>
@@ -28,6 +29,7 @@ public:
         IsActiveFileRole,
         SizeTextRole,
         CreatedTextRole,
+        ThumbUrlRole,
     };
 
     explicit FolderTreeModel(QObject *parent = nullptr);
@@ -63,6 +65,7 @@ private:
         QString path;
         QString sizeText;
         QString createdText;
+        QString thumbUrl;
         int depth = 0;
         bool isDir = true;
         bool isVideo = false;
@@ -70,6 +73,7 @@ private:
         bool expanded = false;
         bool hasChildren = false;
         bool isSymlink = false;
+        qint64 mtimeMs = 0;
     };
 
     void rebuild();
@@ -84,5 +88,6 @@ private:
     bool m_sortAscending = true;
     bool m_showHidden = false;
     QSet<QString> m_expandedPaths;
+    mutable QHash<QString, bool> m_hasChildrenCache;
     QList<TreeNode> m_nodes;
 };

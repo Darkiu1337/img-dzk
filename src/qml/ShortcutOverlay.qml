@@ -9,32 +9,37 @@ Dialog {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     padding: 0
 
+    Overlay.modal: Rectangle {
+        color: Qt.rgba(0, 0, 0, theme.light ? 0.28 : 0.52)
+    }
+
     background: Rectangle {
         color: theme.surface
         border.width: 1
         border.color: theme.borderStrong
-        radius: Math.min(8, theme.radius + 2)
+        radius: theme.panelRadius
     }
 
     contentItem: ColumnLayout {
-        implicitWidth: 620
+        implicitWidth: 640
         spacing: 0
 
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: 42
+            Layout.preferredHeight: 46
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 16
+                anchors.leftMargin: 18
                 anchors.rightMargin: 12
                 Text {
                     Layout.fillWidth: true
                     text: "Keyboard shortcuts"
-                    font.pixelSize: 14
+                    font.pixelSize: 15
+                    font.family: theme.uiFont
                     font.weight: Font.DemiBold
                     color: theme.foreground
                 }
-                RuneButton { compact: true; ghost: true; implicitWidth: 28; text: "×"; onClicked: root.close() }
+                RuneButton { compact: true; ghost: true; implicitWidth: 28; implicitHeight: 28; iconName: "x"; iconSize: 14; onClicked: root.close() }
             }
             Rectangle {
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
@@ -44,10 +49,10 @@ Dialog {
 
         GridLayout {
             Layout.fillWidth: true
-            Layout.margins: 16
+            Layout.margins: 18
             columns: 2
             columnSpacing: 28
-            rowSpacing: 6
+            rowSpacing: 8
 
             Repeater {
                 model: [
@@ -80,6 +85,7 @@ Dialog {
                         Layout.fillWidth: true
                         text: modelData.d
                         font.pixelSize: 12
+                        font.family: theme.uiFont
                         color: theme.textSecondary
                         elide: Text.ElideRight
                     }

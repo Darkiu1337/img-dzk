@@ -152,6 +152,7 @@ Item {
             model: backend.activeFolderModel
             currentIndex: backend.currentIndex
             cacheBuffer: 1200
+            pixelAligned: true
             interactive: false
             highlightFollowsCurrentItem: false
             boundsBehavior: Flickable.StopAtBounds
@@ -178,7 +179,7 @@ Item {
                 readonly property bool isHovered: index === stripMouse.hoveredIndex && !stripMouse.dragged
                 width: Math.round(Math.max(68, stripList.height * 1.18))
                 height: stripList.height
-                radius: Math.min(5, theme.radius)
+                radius: theme.controlRadius
                 color: theme.canvasBackground
                 border.width: isCurrent ? 2 : 1
                 border.color: isCurrent ? theme.accent : (isHovered ? theme.borderStrong : theme.borderSubtle)
@@ -189,6 +190,8 @@ Item {
                     anchors.margins: 2
                     source: thumbCard.thumbUrl
                     asynchronous: true
+                    mipmap: true
+                    smooth: true
                     fillMode: Image.PreserveAspectCrop
                     sourceSize.width: 220
                     sourceSize.height: 165
@@ -200,9 +203,9 @@ Item {
                     anchors.top: parent.top
                     anchors.right: parent.right
                     anchors.margins: 5
-                    width: typeTxt.implicitWidth + 8
-                    height: 15
-                    radius: Math.min(3, theme.radius)
+                    width: typeTxt.implicitWidth + 10
+                    height: 16
+                    radius: 8
                     color: "#cc000000"
 
                     Text {
@@ -211,7 +214,7 @@ Item {
                         text: thumbCard.isVideo ? "▶" : "GIF"
                         font.pixelSize: 9
                         font.weight: Font.Bold
-                        font.family: "monospace"
+                        font.family: theme.monoFont
                         color: "#ffffff"
                     }
                 }
@@ -222,16 +225,17 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    height: 18
-                    color: "#bb000000"
+                    height: 19
+                    color: "#c8000000"
 
                     Text {
                         anchors.fill: parent
-                        anchors.leftMargin: 4
-                        anchors.rightMargin: 4
+                        anchors.leftMargin: 5
+                        anchors.rightMargin: 5
                         verticalAlignment: Text.AlignVCenter
                         text: thumbCard.fileName
                         font.pixelSize: 9
+                        font.family: theme.uiFont
                         color: "#ffffff"
                         elide: Text.ElideMiddle
                     }
@@ -358,7 +362,8 @@ Item {
                 implicitHeight: 26
                 ghost: !config.filmstripPinned
                 active: config.filmstripPinned
-                text: config.filmstripPinned ? "●" : "○"
+                iconName: config.filmstripPinned ? "pin-off" : "pin"
+                iconSize: 13
                 tooltip: config.filmstripPinned ? "Unpin filmstrip (auto-hide)" : "Pin filmstrip (stay open)"
                 onClicked: config.filmstripPinned = !config.filmstripPinned
             }
@@ -368,7 +373,8 @@ Item {
                 implicitWidth: 26
                 implicitHeight: 26
                 ghost: true
-                text: "×"
+                iconName: "x"
+                iconSize: 13
                 tooltip: "Hide filmstrip (" + config.keybind("toggle_filmstrip") + ")"
                 onClicked: config.showFilmstrip = false
             }

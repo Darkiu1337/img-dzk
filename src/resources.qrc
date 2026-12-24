@@ -2,6 +2,7 @@
   <qresource prefix="/">
     <file alias="img-dzk.svg">../share/img-dzk.svg</file>
     <file>qml/Main.qml</file>
+    <file>qml/RuneIcon.qml</file>
     <file>qml/RuneButton.qml</file>
     <file>qml/RuneToggle.qml</file>
     <file>qml/RuneBadge.qml</file>

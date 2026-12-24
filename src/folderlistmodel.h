@@ -4,6 +4,7 @@
 
 #include <QAbstractListModel>
 #include <QFileSystemWatcher>
+#include <QHash>
 #include <QTimer>
 #include <atomic>
 #include <memory>
@@ -75,6 +76,7 @@ signals:
 
 private:
     void rearmWatcher();
+    void rebuildPathIndex();
     void scanSync();
     void scanAsync(const QString &seedFilePath);
 
@@ -88,6 +90,7 @@ private:
     quint64 m_generation = 0;
     std::shared_ptr<std::atomic<bool>> m_cancelToken;
     QList<MediaEntry> m_entries;
+    QHash<QString, int> m_pathIndex;
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
 };

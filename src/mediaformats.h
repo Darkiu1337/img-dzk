@@ -17,6 +17,7 @@ struct MediaEntry {
     QString folderPath;
     QString fileName;
     QString suffix;
+    QString thumbUrl;
     MediaKind kind = MediaKind::Unknown;
     qint64 size = 0;
     qint64 mtimeMs = 0;

@@ -6,7 +6,7 @@ Dialog {
     id: root
     anchors.centerIn: Overlay.overlay
     modal: true
-    title: "Resize Image"
+    padding: 18
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     property int origW: 1
@@ -22,20 +22,25 @@ Dialog {
         wInput.forceActiveFocus()
     }
 
+    Overlay.modal: Rectangle {
+        color: Qt.rgba(0, 0, 0, theme.light ? 0.28 : 0.52)
+    }
+
     background: Rectangle {
         color: theme.surfaceElevated
         border.width: 1
         border.color: theme.borderStrong
-        radius: Math.min(8, theme.radius + 2)
+        radius: theme.panelRadius
     }
 
     contentItem: ColumnLayout {
-        implicitWidth: 280
+        implicitWidth: 296
         spacing: 12
 
         Text {
             text: "Resize image"
-            font.pixelSize: 14
+            font.pixelSize: 15
+            font.family: theme.uiFont
             font.weight: Font.DemiBold
             color: theme.foreground
         }
@@ -44,22 +49,23 @@ Dialog {
             Layout.fillWidth: true
             spacing: 8
 
-            Text { text: "Width"; font.pixelSize: 12; color: theme.textSecondary; Layout.preferredWidth: 50 }
+            Text { text: "Width"; font.pixelSize: 12; font.family: theme.uiFont; color: theme.textSecondary; Layout.preferredWidth: 50 }
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 30
-                radius: Math.min(4, theme.radius)
-                color: theme.canvasBackground
+                Layout.preferredHeight: 32
+                radius: theme.controlRadius
+                color: theme.surfaceRecessed
                 border.width: 1
                 border.color: wInput.activeFocus ? theme.accent : theme.borderSubtle
 
                 TextInput {
                     id: wInput
                     anchors.fill: parent
-                    anchors.margins: 6
+                    anchors.leftMargin: 9
+                    anchors.rightMargin: 9
                     verticalAlignment: TextInput.AlignVCenter
                     font.pixelSize: 12
-                    font.family: "monospace"
+                    font.family: theme.monoFont
                     color: theme.foreground
                     validator: IntValidator { bottom: 1; top: 16384 }
                     onTextEdited: {
@@ -76,22 +82,23 @@ Dialog {
             Layout.fillWidth: true
             spacing: 8
 
-            Text { text: "Height"; font.pixelSize: 12; color: theme.textSecondary; Layout.preferredWidth: 50 }
+            Text { text: "Height"; font.pixelSize: 12; font.family: theme.uiFont; color: theme.textSecondary; Layout.preferredWidth: 50 }
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 30
-                radius: Math.min(4, theme.radius)
-                color: theme.canvasBackground
+                Layout.preferredHeight: 32
+                radius: theme.controlRadius
+                color: theme.surfaceRecessed
                 border.width: 1
                 border.color: hInput.activeFocus ? theme.accent : theme.borderSubtle
 
                 TextInput {
                     id: hInput
                     anchors.fill: parent
-                    anchors.margins: 6
+                    anchors.leftMargin: 9
+                    anchors.rightMargin: 9
                     verticalAlignment: TextInput.AlignVCenter
                     font.pixelSize: 12
-                    font.family: "monospace"
+                    font.family: theme.monoFont
                     color: theme.foreground
                     validator: IntValidator { bottom: 1; top: 16384 }
                     onTextEdited: {
@@ -113,6 +120,7 @@ Dialog {
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.topMargin: 4
             spacing: 8
             Item { Layout.fillWidth: true }
             RuneButton { text: "Cancel"; ghost: true; onClicked: root.close() }

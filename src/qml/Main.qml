@@ -378,10 +378,10 @@ ApplicationWindow {
                 Rectangle {
                     anchors.centerIn: parent
                     visible: win.osdVisible
-                    width: osdLabel.implicitWidth + 28
+                    width: osdLabel.implicitWidth + 32
                     height: 36
-                    radius: Math.min(8, theme.radius + 2)
-                    color: Qt.rgba(theme.surfaceElevated.r, theme.surfaceElevated.g, theme.surfaceElevated.b, 0.90)
+                    radius: 18
+                    color: Qt.rgba(theme.surfaceElevated.r, theme.surfaceElevated.g, theme.surfaceElevated.b, 0.92)
                     border.width: 1
                     border.color: theme.borderStrong
                     z: 30
@@ -392,7 +392,7 @@ ApplicationWindow {
                         text: win.osdText
                         font.pixelSize: 13
                         font.weight: Font.DemiBold
-                        font.family: "monospace"
+                        font.family: theme.monoFont
                         color: theme.foreground
                     }
                 }
@@ -403,9 +403,9 @@ ApplicationWindow {
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: filmstrip.shouldShow ? (filmstrip.height + 16) : 22
                     visible: backend.toastVisible
-                    width: toastLabel.implicitWidth + 24
-                    height: 30
-                    radius: Math.min(6, theme.radius + 2)
+                    width: toastLabel.implicitWidth + 28
+                    height: 32
+                    radius: 16
                     color: theme.surfaceElevated
                     border.width: 1
                     border.color: theme.borderStrong
@@ -416,6 +416,8 @@ ApplicationWindow {
                         anchors.centerIn: parent
                         text: backend.toastMessage
                         font.pixelSize: 12
+                        font.family: theme.uiFont
+                        font.weight: Font.Medium
                         color: theme.foreground
                     }
                 }

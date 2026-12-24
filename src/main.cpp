@@ -4,6 +4,8 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
+#include <QFont>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
@@ -35,8 +37,24 @@ int main(int argc, char *argv[]) {
     // libmpv requires LC_NUMERIC=C before mpv_create().
     std::setlocale(LC_NUMERIC, "C");
 
+    // Apply crisp modern UI typography automatically across all QML Text items.
+    {
+        const QStringList installed = QFontDatabase::families();
+        QFont uiFont = app.font();
+        for (const char *name : {"Adwaita Sans", "Inter", "Segoe UI Variable", "Open Sans", "Noto Sans"}) {
+            const QString s = QString::fromLatin1(name);
+            if (installed.contains(s, Qt::CaseInsensitive)) {
+                uiFont.setFamily(s);
+                break;
+            }
+        }
+        uiFont.setStyleStrategy(QFont::PreferAntialias);
+        uiFont.setHintingPreference(QFont::PreferNoHinting);
+        app.setFont(uiFont);
+    }
+
     app.setApplicationName("img-dzk");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion("0.2.0");
     app.setDesktopFileName("img-dzk");
     app.setWindowIcon(QIcon::fromTheme("img-dzk", QIcon(":/img-dzk.svg")));
 
@@ -78,6 +96,7 @@ int main(int argc, char *argv[]) {
     QQmlApplicationEngine engine;
     engine.addImageProvider("media", mediaProvider);
     engine.addImageProvider("thumb", thumbProvider);
+    engine.addImageProvider("icon", new IconImageProvider());
 
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("config", &config);

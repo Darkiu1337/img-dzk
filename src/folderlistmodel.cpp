@@ -12,10 +12,16 @@
 
 namespace {
 
+QString makeThumbUrl(const QString &path, qint64 mtimeMs) {
+    const QString enc = QString::fromUtf8(QUrl::toPercentEncoding(path));
+    return QString("image://thumb/%1/%2").arg(mtimeMs).arg(enc);
+}
+
 MediaEntry buildEntry(const QFileInfo &fi) {
     MediaEntry e;
-    e.path = fi.canonicalFilePath().isEmpty() ? fi.absoluteFilePath() : fi.canonicalFilePath();
-    e.folderPath = QFileInfo(e.path).absolutePath();
+    const QString absPath = fi.absoluteFilePath();
+    e.path = fi.isSymLink() && !fi.canonicalFilePath().isEmpty() ? fi.canonicalFilePath() : absPath;
+    e.folderPath = (e.path == absPath) ? fi.absolutePath() : QFileInfo(e.path).absolutePath();
     e.fileName = fi.fileName();
     e.suffix = fi.suffix().toLower();
     // Fast classification by extension for directory scanning; animated webp/gif
@@ -28,6 +34,7 @@ MediaEntry buildEntry(const QFileInfo &fi) {
         e.kind = MediaKind::StaticImage;
     e.size = fi.size();
     e.mtimeMs = fi.lastModified().toMSecsSinceEpoch();
+    e.thumbUrl = makeThumbUrl(e.path, e.mtimeMs);
     const QDateTime birth = fi.birthTime().isValid() ? fi.birthTime() : fi.metadataChangeTime();
     e.ctimeMs = birth.toMSecsSinceEpoch();
     return e;
@@ -74,10 +81,7 @@ QVariant FolderListModel::data(const QModelIndex &index, int role) const {
     case MediaKindStringRole: return MediaFormats::kindToString(e.kind);
     case MtimeRole: return e.mtimeMs;
     case FileSizeRole: return e.size;
-    case ThumbUrlRole: {
-        const QString enc = QString::fromUtf8(QUrl::toPercentEncoding(e.path));
-        return QString("image://thumb/%1/%2").arg(e.mtimeMs).arg(enc);
-    }
+    case ThumbUrlRole: return e.thumbUrl;
     case IsVideoRole: return e.kind == MediaKind::Video;
     case IsAnimatedRole: return e.kind == MediaKind::AnimatedImage;
     default: return {};
@@ -140,6 +144,7 @@ void FolderListModel::resort(const QString &sortMode, bool ascending) {
     m_ascending = ascending;
     beginResetModel();
     MediaFormats::sortEntries(m_entries, m_sortMode, m_ascending, m_recursive);
+    rebuildPathIndex();
     endResetModel();
 }
 
@@ -175,6 +180,13 @@ void FolderListModel::rearmWatcher() {
         m_watcher.addPath(m_folderPath);
 }
 
+void FolderListModel::rebuildPathIndex() {
+    m_pathIndex.clear();
+    m_pathIndex.reserve(m_entries.size());
+    for (int i = 0; i < m_entries.size(); ++i)
+        m_pathIndex.insert(m_entries[i].path, i);
+}
+
 void FolderListModel::scanSync() {
     QList<MediaEntry> items;
     if (!m_folderPath.isEmpty() && QFileInfo(m_folderPath).isDir()) {
@@ -191,6 +203,7 @@ void FolderListModel::scanSync() {
     const int oldCount = m_entries.size();
     beginResetModel();
     m_entries = std::move(items);
+    rebuildPathIndex();
     endResetModel();
     if (oldCount != m_entries.size())
         emit countChanged();
@@ -213,6 +226,7 @@ void FolderListModel::scanAsync(const QString &seedFilePath) {
     const int oldCount = m_entries.size();
     beginResetModel();
     m_entries = std::move(seeded);
+    rebuildPathIndex();
     endResetModel();
     if (oldCount != m_entries.size())
         emit countChanged();
@@ -301,6 +315,7 @@ void FolderListModel::scanAsync(const QString &seedFilePath) {
                 const int prevCount = self->m_entries.size();
                 self->beginResetModel();
                 self->m_entries = std::move(items);
+                self->rebuildPathIndex();
                 self->endResetModel();
                 self->m_scanning = false;
                 self->m_scannedCount = self->m_entries.size();
@@ -319,12 +334,12 @@ void FolderListModel::scanAsync(const QString &seedFilePath) {
 int FolderListModel::indexOfPath(const QString &path) const {
     if (path.isEmpty())
         return -1;
+    if (const auto it = m_pathIndex.constFind(path); it != m_pathIndex.constEnd())
+        return it.value();
     const QFileInfo fi(path);
     const QString canonical = fi.canonicalFilePath().isEmpty() ? fi.absoluteFilePath() : fi.canonicalFilePath();
-    for (int i = 0; i < m_entries.size(); ++i) {
-        if (m_entries[i].path == canonical || m_entries[i].path == path)
-            return i;
-    }
+    if (const auto it = m_pathIndex.constFind(canonical); it != m_pathIndex.constEnd())
+        return it.value();
     return -1;
 }
 
@@ -354,6 +369,7 @@ void FolderListModel::removePath(const QString &path) {
         return;
     beginRemoveRows(QModelIndex(), idx, idx);
     m_entries.removeAt(idx);
+    rebuildPathIndex();
     endRemoveRows();
     emit countChanged();
 }
@@ -369,6 +385,7 @@ void FolderListModel::updateEntryMetadata(const QString &path) {
     }
     m_entries[idx].size = fi.size();
     m_entries[idx].mtimeMs = fi.lastModified().toMSecsSinceEpoch();
+    m_entries[idx].thumbUrl = makeThumbUrl(m_entries[idx].path, m_entries[idx].mtimeMs);
     const QModelIndex mi = index(idx);
     emit dataChanged(mi, mi, {MtimeRole, FileSizeRole, ThumbUrlRole});
 }

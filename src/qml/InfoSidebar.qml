@@ -25,29 +25,61 @@ Rectangle {
         anchors.leftMargin: 1
         spacing: 0
 
-        // Header + 4-tab pill bar
+        // Header + recessed segmented 4-tab bar
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 38
+            Layout.preferredHeight: 44
             color: theme.surface
 
-            RowLayout {
+            Rectangle {
                 anchors.fill: parent
-                anchors.leftMargin: 8
-                anchors.rightMargin: 8
-                spacing: 4
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                anchors.topMargin: 7
+                anchors.bottomMargin: 7
+                radius: theme.controlRadius + 2
+                color: theme.surfaceRecessed
+                border.width: 1
+                border.color: theme.borderSubtle
 
-                Repeater {
-                    model: ["Overview", "EXIF", "Tags", "Streams"]
-                    delegate: RuneButton {
-                        required property int index
-                        required property string modelData
-                        Layout.fillWidth: true
-                        compact: true
-                        ghost: root.activeTab !== index
-                        active: root.activeTab === index
-                        text: modelData
-                        onClicked: root.activeTab = index
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 2
+
+                    Repeater {
+                        model: ["Overview", "EXIF", "Tags", "Streams"]
+                        delegate: Rectangle {
+                            id: segTab
+                            required property int index
+                            required property string modelData
+                            readonly property bool selected: root.activeTab === index
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: theme.controlRadius
+                            color: selected
+                                   ? theme.surfaceElevated
+                                   : (segMouse.containsMouse ? theme.surfaceHover : "transparent")
+                            border.width: selected ? 1 : 0
+                            border.color: theme.borderSubtle
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: segTab.modelData
+                                font.pixelSize: 11
+                                font.family: theme.uiFont
+                                font.weight: segTab.selected ? Font.DemiBold : Font.Medium
+                                color: segTab.selected ? theme.foreground : theme.textMuted
+                            }
+
+                            MouseArea {
+                                id: segMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.activeTab = segTab.index
+                            }
+                        }
                     }
                 }
             }
@@ -86,9 +118,9 @@ Rectangle {
                         // RGB + Luminance histogram card
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 96
+                            Layout.preferredHeight: 100
                             visible: config.showHistogram && metadata.hasHistogram
-                            radius: Math.min(6, theme.radius)
+                            radius: theme.panelRadius - 2
                             color: theme.canvasBackground
                             border.width: 1
                             border.color: theme.borderSubtle
@@ -96,7 +128,7 @@ Rectangle {
                             Canvas {
                                 id: histCanvas
                                 anchors.fill: parent
-                                anchors.margins: 6
+                                anchors.margins: 8
 
                                 Connections {
                                     target: metadata
@@ -110,6 +142,18 @@ Rectangle {
                                 onPaint: {
                                     const ctx = getContext("2d")
                                     ctx.clearRect(0, 0, width, height)
+
+                                    // Subtle quarter vertical gridlines
+                                    ctx.strokeStyle = theme.light ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.05)"
+                                    ctx.lineWidth = 1
+                                    for (let g = 1; g <= 3; ++g) {
+                                        const gx = Math.round(width * g / 4) + 0.5
+                                        ctx.beginPath()
+                                        ctx.moveTo(gx, 0)
+                                        ctx.lineTo(gx, height)
+                                        ctx.stroke()
+                                    }
+
                                     const drawChannel = (arr, color) => {
                                         if (!arr || arr.length < 2) return
                                         ctx.beginPath()
@@ -135,8 +179,8 @@ Rectangle {
                         // Overview key/value card
                         Rectangle {
                             Layout.fillWidth: true
-                            implicitHeight: ovGrid.implicitHeight + 16
-                            radius: Math.min(6, theme.radius)
+                            implicitHeight: ovGrid.implicitHeight + 8
+                            radius: theme.panelRadius - 2
                             color: theme.surfaceElevated
                             border.width: 1
                             border.color: theme.borderSubtle
@@ -146,8 +190,8 @@ Rectangle {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.top: parent.top
-                                anchors.margins: 8
-                                spacing: 7
+                                anchors.margins: 4
+                                spacing: 0
 
                                 Repeater {
                                     model: [
@@ -163,25 +207,45 @@ Rectangle {
                                         { k: "Created", v: metadata.overview.created || "-" },
                                         { k: "Permissions", v: metadata.overview.permissions || "-" }
                                     ]
-                                    delegate: RowLayout {
+                                    delegate: Item {
+                                        required property int index
                                         required property var modelData
                                         width: ovGrid.width
-                                        spacing: 8
+                                        height: 26
 
-                                        Text {
-                                            Layout.preferredWidth: 82
-                                            text: modelData.k
-                                            font.pixelSize: 11
-                                            color: theme.textMuted
+                                        Rectangle {
+                                            visible: index > 0
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.leftMargin: 8
+                                            anchors.rightMargin: 8
+                                            anchors.top: parent.top
+                                            height: 1
+                                            color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
                                         }
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: modelData.v
-                                            font.pixelSize: 11
-                                            font.family: "monospace"
-                                            color: theme.foreground
-                                            elide: Text.ElideMiddle
-                                            horizontalAlignment: Text.AlignRight
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 8
+                                            anchors.rightMargin: 8
+                                            spacing: 8
+
+                                            Text {
+                                                Layout.preferredWidth: 82
+                                                text: modelData.k
+                                                font.pixelSize: 11
+                                                font.family: theme.uiFont
+                                                color: theme.textMuted
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: modelData.v
+                                                font.pixelSize: 11
+                                                font.family: theme.monoFont
+                                                color: theme.foreground
+                                                elide: Text.ElideMiddle
+                                                horizontalAlignment: Text.AlignRight
+                                            }
                                         }
                                     }
                                 }
@@ -196,12 +260,16 @@ Rectangle {
                             RuneButton {
                                 Layout.fillWidth: true
                                 compact: true
+                                iconName: "copy"
+                                iconSize: 12
                                 text: "Copy path"
                                 onClicked: backend.copyFilePath()
                             }
                             RuneButton {
                                 Layout.fillWidth: true
                                 compact: true
+                                iconName: "external-link"
+                                iconSize: 12
                                 text: "Open folder"
                                 onClicked: backend.revealInFileManager()
                             }
@@ -210,9 +278,9 @@ Rectangle {
                         // Full path card
                         Rectangle {
                             Layout.fillWidth: true
-                            implicitHeight: pathTxt.implicitHeight + 14
+                            implicitHeight: pathTxt.implicitHeight + 16
                             visible: backend.hasFile
-                            radius: Math.min(6, theme.radius)
+                            radius: theme.panelRadius - 2
                             color: theme.canvasBackground
                             border.width: 1
                             border.color: theme.borderSubtle
@@ -220,10 +288,10 @@ Rectangle {
                             Text {
                                 id: pathTxt
                                 anchors.fill: parent
-                                anchors.margins: 7
+                                anchors.margins: 8
                                 text: backend.currentPath
                                 font.pixelSize: 10
-                                font.family: "monospace"
+                                font.family: theme.monoFont
                                 color: theme.textSecondary
                                 wrapMode: Text.WrapAnywhere
                             }
@@ -242,9 +310,9 @@ Rectangle {
                     // Hero camera summary strip
                     Rectangle {
                         Layout.fillWidth: true
-                        implicitHeight: camCol.implicitHeight + 14
+                        implicitHeight: camCol.implicitHeight + 16
                         visible: metadata.cameraSummary && Object.keys(metadata.cameraSummary).length > 0
-                        radius: Math.min(6, theme.radius)
+                        radius: theme.panelRadius - 2
                         color: theme.surfaceElevated
                         border.width: 1
                         border.color: theme.borderSubtle
@@ -254,14 +322,15 @@ Rectangle {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.top: parent.top
-                            anchors.margins: 8
-                            spacing: 4
+                            anchors.margins: 9
+                            spacing: 5
 
                             Text {
                                 width: parent.width
                                 visible: (metadata.cameraSummary.model || "").length > 0
                                 text: ((metadata.cameraSummary.make || "") + " " + (metadata.cameraSummary.model || "")).trim()
                                 font.pixelSize: 12
+                                font.family: theme.uiFont
                                 font.weight: Font.DemiBold
                                 color: theme.foreground
                                 elide: Text.ElideRight
@@ -271,6 +340,7 @@ Rectangle {
                                 visible: (metadata.cameraSummary.lens || "").length > 0
                                 text: metadata.cameraSummary.lens || ""
                                 font.pixelSize: 11
+                                font.family: theme.uiFont
                                 color: theme.textSecondary
                                 elide: Text.ElideRight
                             }
@@ -296,28 +366,40 @@ Rectangle {
                                 compact: true
                                 ghost: true
                                 monospace: true
+                                iconName: "copy"
+                                iconSize: 11
                                 text: "GPS: " + (metadata.cameraSummary.gps || "")
                                 onClicked: backend.copyText(metadata.cameraSummary.gps || "")
                             }
                         }
                     }
 
-                    // Search filter
+                    // Search filter with leading search icon
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 28
-                        radius: Math.min(5, theme.radius)
-                        color: theme.canvasBackground
+                        Layout.preferredHeight: 30
+                        radius: theme.controlRadius
+                        color: theme.surfaceRecessed
                         border.width: 1
                         border.color: exifSearch.activeFocus ? theme.accent : theme.borderSubtle
+
+                        RuneIcon {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: "search"
+                            size: 13
+                            color: exifSearch.activeFocus ? theme.accent : theme.textMuted
+                        }
 
                         TextInput {
                             id: exifSearch
                             anchors.fill: parent
-                            anchors.leftMargin: 8
+                            anchors.leftMargin: 28
                             anchors.rightMargin: 8
                             verticalAlignment: TextInput.AlignVCenter
                             font.pixelSize: 12
+                            font.family: theme.uiFont
                             color: theme.foreground
                             selectByMouse: true
                             onTextChanged: root.exifFilter = text.toLowerCase()
@@ -328,12 +410,13 @@ Rectangle {
                                 visible: parent.text.length === 0
                                 text: "Filter EXIF keys…"
                                 font.pixelSize: 12
+                                font.family: theme.uiFont
                                 color: theme.textMuted
                             }
                         }
                     }
 
-                    // EXIF list
+                    // EXIF list with dedicated non-overlapping scrollbar gutter
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -345,59 +428,65 @@ Rectangle {
                             Layout.fillHeight: true
                             clip: true
                             spacing: 3
-                            model: (metadata.exifEntries || []).filter(e =>
-                                root.exifFilter.length === 0
-                                || e.key.toLowerCase().indexOf(root.exifFilter) >= 0
-                                || e.value.toLowerCase().indexOf(root.exifFilter) >= 0)
+                            model: (root.activeTab === 1 && config.showInfoSidebar)
+                                   ? (metadata.exifEntries || []).filter(e =>
+                                       root.exifFilter.length === 0
+                                       || e.key.toLowerCase().indexOf(root.exifFilter) >= 0
+                                       || e.value.toLowerCase().indexOf(root.exifFilter) >= 0)
+                                   : []
 
                             ScrollBar.vertical: exifScrollBar
 
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: ListView.view.width
-                            implicitHeight: kvCol.implicitHeight + 8
-                            radius: Math.min(4, theme.radius)
-                            color: exifRowMouse.containsMouse ? Qt.tint(theme.surfaceElevated, theme.surfaceHover) : theme.surfaceElevated
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: ListView.view.width
+                                implicitHeight: kvCol.implicitHeight + 10
+                                radius: theme.controlRadius
+                                color: exifRowMouse.containsMouse ? theme.surfaceElevatedHover : theme.surfaceElevated
+                                border.width: 1
+                                border.color: theme.borderSubtle
 
-                            Column {
-                                id: kvCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 4
-                                spacing: 1
+                                Column {
+                                    id: kvCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 6
+                                    spacing: 1
 
-                                Text {
-                                    width: parent.width
-                                    text: modelData.key.replace(/^Exif\./, "")
-                                    font.pixelSize: 10
-                                    color: theme.textMuted
-                                    elide: Text.ElideLeft
+                                    Text {
+                                        width: parent.width
+                                        text: modelData.key.replace(/^Exif\./, "")
+                                        font.pixelSize: 10
+                                        font.family: theme.uiFont
+                                        color: theme.textMuted
+                                        elide: Text.ElideLeft
+                                    }
+                                    Text {
+                                        width: parent.width
+                                        text: modelData.value
+                                        font.pixelSize: 11
+                                        font.family: theme.monoFont
+                                        color: theme.foreground
+                                        wrapMode: Text.WrapAnywhere
+                                    }
                                 }
-                                Text {
-                                    width: parent.width
-                                    text: modelData.value
-                                    font.pixelSize: 11
-                                    font.family: "monospace"
-                                    color: theme.foreground
-                                    wrapMode: Text.WrapAnywhere
+
+                                MouseArea {
+                                    id: exifRowMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: backend.copyText(modelData.value)
                                 }
                             }
-
-                            MouseArea {
-                                id: exifRowMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: backend.copyText(modelData.value)
-                            }
-                        }
 
                             Text {
                                 anchors.centerIn: parent
                                 visible: parent.count === 0
                                 text: "No EXIF metadata"
                                 font.pixelSize: 12
+                                font.family: theme.uiFont
                                 color: theme.textMuted
                             }
                         }
@@ -448,8 +537,8 @@ Rectangle {
                             delegate: Rectangle {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                implicitHeight: chunkInner.implicitHeight + 14
-                                radius: Math.min(6, theme.radius)
+                                implicitHeight: chunkInner.implicitHeight + 16
+                                radius: theme.panelRadius - 2
                                 color: theme.surfaceElevated
                                 border.width: 1
                                 border.color: theme.borderSubtle
@@ -469,6 +558,7 @@ Rectangle {
                                             Layout.fillWidth: true
                                             text: modelData.key
                                             font.pixelSize: 11
+                                            font.family: theme.uiFont
                                             font.weight: Font.DemiBold
                                             color: theme.foreground
                                             elide: Text.ElideRight
@@ -476,6 +566,8 @@ Rectangle {
                                         RuneButton {
                                             compact: true
                                             ghost: true
+                                            iconName: "copy"
+                                            iconSize: 11
                                             text: "Copy"
                                             onClicked: backend.copyText(modelData.value)
                                         }
@@ -485,7 +577,7 @@ Rectangle {
                                         Layout.fillWidth: true
                                         text: modelData.value
                                         font.pixelSize: 11
-                                        font.family: "monospace"
+                                        font.family: theme.monoFont
                                         color: theme.textSecondary
                                         wrapMode: Text.WrapAnywhere
                                     }
@@ -498,8 +590,8 @@ Rectangle {
                             delegate: Rectangle {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                implicitHeight: iptcInner.implicitHeight + 12
-                                radius: Math.min(5, theme.radius)
+                                implicitHeight: iptcInner.implicitHeight + 14
+                                radius: theme.controlRadius
                                 color: theme.surfaceElevated
                                 border.width: 1
                                 border.color: theme.borderSubtle
@@ -518,6 +610,7 @@ Rectangle {
                                         Text {
                                             text: modelData.key
                                             font.pixelSize: 10
+                                            font.family: theme.uiFont
                                             color: theme.textMuted
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
@@ -526,7 +619,7 @@ Rectangle {
                                         width: parent.width
                                         text: modelData.value
                                         font.pixelSize: 11
-                                        font.family: "monospace"
+                                        font.family: theme.monoFont
                                         color: theme.foreground
                                         wrapMode: Text.WrapAnywhere
                                     }
@@ -541,6 +634,7 @@ Rectangle {
                             visible: (metadata.textChunks || []).length === 0 && (metadata.tagEntries || []).length === 0
                             text: "No IPTC, XMP, or PNG text metadata"
                             font.pixelSize: 12
+                            font.family: theme.uiFont
                             color: theme.textMuted
                         }
                     }
@@ -566,7 +660,7 @@ Rectangle {
                             Layout.fillWidth: true
                             implicitHeight: msCol.implicitHeight + 16
                             visible: metadata.mediaSummary && Object.keys(metadata.mediaSummary).length > 0
-                            radius: Math.min(6, theme.radius)
+                            radius: theme.panelRadius - 2
                             color: theme.surfaceElevated
                             border.width: 1
                             border.color: theme.borderSubtle
@@ -583,6 +677,7 @@ Rectangle {
                                     width: parent.width
                                     text: metadata.mediaSummary.container || "-"
                                     font.pixelSize: 12
+                                    font.family: theme.uiFont
                                     font.weight: Font.DemiBold
                                     color: theme.foreground
                                     wrapMode: Text.Wrap
@@ -591,21 +686,21 @@ Rectangle {
                                     visible: (metadata.mediaSummary.duration || "").length > 0
                                     text: "Duration: " + (metadata.mediaSummary.duration || "")
                                     font.pixelSize: 11
-                                    font.family: "monospace"
+                                    font.family: theme.monoFont
                                     color: theme.textSecondary
                                 }
                                 Text {
                                     visible: (metadata.mediaSummary.bitrate || "").length > 0
                                     text: "Bitrate: " + (metadata.mediaSummary.bitrate || "")
                                     font.pixelSize: 11
-                                    font.family: "monospace"
+                                    font.family: theme.monoFont
                                     color: theme.textSecondary
                                 }
                                 Text {
                                     visible: metadata.mediaSummary.frames !== undefined
                                     text: "Frames: " + (metadata.mediaSummary.frames || "")
                                     font.pixelSize: 11
-                                    font.family: "monospace"
+                                    font.family: theme.monoFont
                                     color: theme.textSecondary
                                 }
                             }
@@ -616,8 +711,8 @@ Rectangle {
                             delegate: Rectangle {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                implicitHeight: sCard.implicitHeight + 14
-                                radius: Math.min(6, theme.radius)
+                                implicitHeight: sCard.implicitHeight + 16
+                                radius: theme.panelRadius - 2
                                 color: theme.surfaceElevated
                                 border.width: 1
                                 border.color: theme.borderSubtle
@@ -637,7 +732,7 @@ Rectangle {
                                             text: modelData.codec || ""
                                             font.pixelSize: 12
                                             font.weight: Font.DemiBold
-                                            font.family: "monospace"
+                                            font.family: theme.monoFont
                                             color: theme.foreground
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
@@ -646,26 +741,28 @@ Rectangle {
                                         visible: (modelData.resolution || "").length > 0
                                         text: (modelData.resolution || "") + (modelData.fps ? ("  ·  " + modelData.fps) : "")
                                         font.pixelSize: 11
-                                        font.family: "monospace"
+                                        font.family: theme.monoFont
                                         color: theme.textSecondary
                                     }
                                     Text {
                                         visible: (modelData.pixelFormat || "").length > 0
                                         text: "Pixel format: " + (modelData.pixelFormat || "")
                                         font.pixelSize: 11
+                                        font.family: theme.uiFont
                                         color: theme.textMuted
                                     }
                                     Text {
                                         visible: (modelData.channels || "").length > 0
                                         text: (modelData.channels || "") + (modelData.sampleRate ? ("  ·  " + modelData.sampleRate) : "")
                                         font.pixelSize: 11
-                                        font.family: "monospace"
+                                        font.family: theme.monoFont
                                         color: theme.textSecondary
                                     }
                                     Text {
                                         visible: (modelData.language || "").length > 0 || (modelData.title || "").length > 0
                                         text: [modelData.title || "", modelData.language || ""].filter(x => x.length > 0).join(" · ")
                                         font.pixelSize: 11
+                                        font.family: theme.uiFont
                                         color: theme.textMuted
                                     }
                                 }
@@ -679,6 +776,7 @@ Rectangle {
                             visible: (metadata.streams || []).length === 0 && (!metadata.mediaSummary || Object.keys(metadata.mediaSummary).length === 0)
                             text: "No video or animation streams"
                             font.pixelSize: 12
+                            font.family: theme.uiFont
                             color: theme.textMuted
                         }
                     }

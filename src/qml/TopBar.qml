@@ -20,7 +20,7 @@ Rectangle {
     signal resizeClicked()
 
     readonly property bool showTabs: tabsModel.count > 1 || (tabsModel.count === 1 && config.showTabBarWhenSingle)
-    implicitHeight: (showTabs ? 30 : 0) + 40
+    implicitHeight: (showTabs ? 32 : 0) + 44
     color: theme.surface
     z: 20
 
@@ -40,7 +40,7 @@ Rectangle {
         // Smart folder tab bar (only shown when > 1 folder tab is open, or configured).
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 30
+            Layout.preferredHeight: 32
             visible: root.showTabs
             color: theme.canvasBackground
 
@@ -67,8 +67,8 @@ Rectangle {
                     required property int fileCount
                     required property bool isActive
 
-                    height: 30
-                    width: Math.min(240, Math.max(116, tabRow.implicitWidth + 44))
+                    height: 32
+                    width: Math.min(240, Math.max(120, tabRow.implicitWidth + 46))
                     color: isActive ? theme.surface : (tabMouse.containsMouse ? theme.surfaceHover : "transparent")
 
                     // Right divider
@@ -80,13 +80,16 @@ Rectangle {
                         color: theme.borderSubtle
                     }
 
-                    // Active bottom accent indicator
+                    // Rounded active bottom accent indicator
                     Rectangle {
                         visible: tabItem.isActive
                         anchors.left: parent.left
                         anchors.right: parent.right
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
                         anchors.bottom: parent.bottom
                         height: 2
+                        radius: 1
                         color: theme.accent
                     }
 
@@ -119,16 +122,26 @@ Rectangle {
                             Layout.alignment: Qt.AlignVCenter
                             text: tabItem.folderName
                             font.pixelSize: 11
-                            font.weight: tabItem.isActive ? Font.DemiBold : Font.Normal
+                            font.family: theme.uiFont
+                            font.weight: tabItem.isActive ? Font.DemiBold : Font.Medium
                             color: tabItem.isActive ? theme.foreground : theme.textSecondary
                             elide: Text.ElideRight
                         }
-                        Text {
+                        Rectangle {
                             Layout.alignment: Qt.AlignVCenter
-                            text: tabItem.fileCount
-                            font.pixelSize: 10
-                            font.family: "monospace"
-                            color: theme.textMuted
+                            implicitWidth: countTxt.implicitWidth + 10
+                            implicitHeight: 16
+                            radius: 8
+                            color: theme.surfaceRecessed
+
+                            Text {
+                                id: countTxt
+                                anchors.centerIn: parent
+                                text: tabItem.fileCount
+                                font.pixelSize: 10
+                                font.family: theme.monoFont
+                                color: theme.textMuted
+                            }
                         }
                     }
 
@@ -140,14 +153,14 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 18
                         height: 18
-                        radius: Math.min(3, theme.radius)
+                        radius: theme.controlRadius
                         visible: tabMouse.containsMouse || tabItem.isActive
                         color: closeMouse.containsMouse ? theme.surfaceHover : "transparent"
 
-                        Text {
+                        RuneIcon {
                             anchors.centerIn: parent
-                            text: "×"
-                            font.pixelSize: 13
+                            name: "x"
+                            size: 11
                             color: closeMouse.containsMouse ? theme.foreground : theme.textMuted
                         }
                         MouseArea {
@@ -162,30 +175,33 @@ Rectangle {
             }
         }
 
-        // Main compact toolbar row (40px).
+        // Main compact toolbar row (44px).
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: 40
+            Layout.preferredHeight: 44
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 8
-                anchors.rightMargin: 8
-                spacing: 6
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 7
 
                 // Left controls: Tree, Open, File info & index
                 RuneButton {
-                    text: "◧"
-                    fontSize: 15
+                    iconName: "sidebar-left"
+                    iconSize: 15
                     ghost: !config.showFolderTree
                     active: config.showFolderTree
                     tooltip: "Folder tree (" + config.keybind("toggle_tree") + ")"
-                    implicitWidth: 28
+                    implicitWidth: 30
+                    implicitHeight: 30
                     onClicked: root.toggleTreeClicked()
                 }
 
                 RuneButton {
+                    iconName: "folder-open"
                     text: "Open"
+                    compact: true
                     ghost: true
                     tooltip: "Open file (" + config.keybind("open_file") + ")"
                     onClicked: root.openFileClicked()
@@ -193,7 +209,7 @@ Rectangle {
 
                 Rectangle {
                     Layout.preferredWidth: 1
-                    Layout.preferredHeight: 16
+                    Layout.preferredHeight: 18
                     color: theme.borderSubtle
                 }
 
@@ -208,8 +224,9 @@ Rectangle {
                         text: backend.hasFile
                               ? (editor.dirty ? "● " : "") + backend.currentFileName
                               : "img-dzk"
-                        font.pixelSize: 12
-                        font.weight: Font.Medium
+                        font.pixelSize: 13
+                        font.family: theme.uiFont
+                        font.weight: Font.DemiBold
                         color: backend.hasFile ? theme.foreground : theme.textMuted
                         elide: Text.ElideMiddle
                     }
@@ -223,8 +240,11 @@ Rectangle {
                         visible: backend.scanning
                         compact: true
                         active: true
+                        pill: true
                         monospace: true
-                        text: "Scanning… " + backend.scannedCount + "  ×"
+                        iconName: "x"
+                        iconSize: 11
+                        text: "Scanning… " + backend.scannedCount
                         tooltip: "Cancel recursive folder scan"
                         onClicked: backend.cancelScan()
                     }
@@ -237,10 +257,11 @@ Rectangle {
                         compact: true
                         ghost: !sortPopup.opened
                         active: sortPopup.opened
-                        monospace: true
+                        iconName: config.sortAscending ? "arrow-up" : "arrow-down"
+                        iconSize: 12
                         text: {
                             const names = { name: "Name", modified: "Date", created: "Created", size: "Size", type: "Type" }
-                            return (names[config.sortMode] || "Name") + (config.sortAscending ? " ↑" : " ↓")
+                            return names[config.sortMode] || "Name"
                         }
                         tooltip: "Sort order"
                         onClicked: sortPopup.opened ? sortPopup.close() : sortPopup.open()
@@ -257,10 +278,10 @@ Rectangle {
                                 color: theme.surfaceElevated
                                 border.width: 1
                                 border.color: theme.borderStrong
-                                radius: Math.min(6, theme.radius)
+                                radius: theme.panelRadius - 2
                             }
                             contentItem: ColumnLayout {
-                                implicitWidth: 168
+                                implicitWidth: 184
                                 spacing: 2
 
                                 Repeater {
@@ -275,9 +296,12 @@ Rectangle {
                                         required property var modelData
                                         Layout.fillWidth: true
                                         compact: true
+                                        alignLeft: true
                                         ghost: config.sortMode !== modelData.key
                                         active: config.sortMode === modelData.key
-                                        text: (config.sortMode === modelData.key ? "●  " : "") + modelData.label
+                                        iconName: config.sortMode === modelData.key ? "check" : ""
+                                        iconSize: 12
+                                        text: modelData.label
                                         onClicked: {
                                             if (config.sortMode === modelData.key)
                                                 config.sortAscending = !config.sortAscending
@@ -291,16 +315,19 @@ Rectangle {
                                 Rectangle {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 1
-                                    Layout.topMargin: 3
-                                    Layout.bottomMargin: 3
+                                    Layout.topMargin: 4
+                                    Layout.bottomMargin: 4
                                     color: theme.borderSubtle
                                 }
 
                                 RuneButton {
                                     Layout.fillWidth: true
                                     compact: true
+                                    alignLeft: true
                                     ghost: true
-                                    text: config.sortAscending ? "Order: Ascending ↑" : "Order: Descending ↓"
+                                    iconName: config.sortAscending ? "arrow-up" : "arrow-down"
+                                    iconSize: 12
+                                    text: config.sortAscending ? "Order: Ascending" : "Order: Descending"
                                     onClicked: {
                                         config.sortAscending = !config.sortAscending
                                         sortPopup.close()
@@ -311,185 +338,222 @@ Rectangle {
                     }
                 }
 
-                // Edit actions (images only)
-                RowLayout {
-                    visible: backend.hasFile && backend.currentMediaKind !== "video"
-                    spacing: 4
+                // Edit actions wrapped in a recessed pill strip (images only)
+                Rectangle {
+                    visible: backend.hasFile && backend.currentMediaKind !== "video" && (editor.dirty || backend.currentMediaKind === "image")
+                    implicitWidth: editRow.implicitWidth + 6
+                    implicitHeight: 32
+                    radius: theme.controlRadius + 2
+                    color: theme.surfaceRecessed
+                    border.width: 1
+                    border.color: theme.borderSubtle
 
-                    RuneButton {
-                        visible: editor.dirty
-                        compact: true
-                        accent: true
-                        text: "Save"
-                        tooltip: "Save changes (" + config.keybind("save") + ")"
-                        onClicked: backend.saveEdit()
-                    }
-                    RuneButton {
-                        visible: editor.dirty
-                        compact: true
-                        ghost: true
-                        text: "Undo"
-                        enabled: editor.canUndo
-                        tooltip: "Undo (" + config.keybind("undo") + ")"
-                        onClicked: backend.undoEdit()
-                    }
-                    RuneButton {
-                        visible: editor.dirty
-                        compact: true
-                        ghost: true
-                        text: "Discard"
-                        tooltip: "Discard unsaved edits"
-                        onClicked: backend.discardEdit()
-                    }
-                    RuneButton {
-                        visible: backend.currentMediaKind === "image"
-                        text: "Crop"
-                        compact: true
-                        ghost: !root.cropActive
-                        active: root.cropActive
-                        tooltip: "Crop image (" + config.keybind("crop") + ")"
-                        onClicked: root.toggleCropClicked()
-                    }
-                    RuneButton {
-                        visible: backend.currentMediaKind === "image"
-                        text: "↻"
-                        fontSize: 14
-                        compact: true
-                        ghost: true
-                        implicitWidth: 26
-                        tooltip: "Rotate 90° CW (" + config.keybind("rotate_cw") + ")"
-                        onClicked: backend.rotateCW()
-                    }
-                    RuneButton {
-                        visible: backend.currentMediaKind === "image"
-                        text: "⇄"
-                        fontSize: 14
-                        compact: true
-                        ghost: true
-                        implicitWidth: 26
-                        tooltip: "Flip horizontal (" + config.keybind("flip_h") + ")"
-                        onClicked: backend.flipH()
+                    RowLayout {
+                        id: editRow
+                        anchors.centerIn: parent
+                        spacing: 3
+
+                        RuneButton {
+                            visible: editor.dirty
+                            compact: true
+                            accent: true
+                            iconName: "save"
+                            iconSize: 12
+                            text: "Save"
+                            tooltip: "Save changes (" + config.keybind("save") + ")"
+                            onClicked: backend.saveEdit()
+                        }
+                        RuneButton {
+                            visible: editor.dirty
+                            compact: true
+                            ghost: true
+                            iconName: "undo"
+                            iconSize: 12
+                            text: "Undo"
+                            enabled: editor.canUndo
+                            tooltip: "Undo (" + config.keybind("undo") + ")"
+                            onClicked: backend.undoEdit()
+                        }
+                        RuneButton {
+                            visible: editor.dirty
+                            compact: true
+                            ghost: true
+                            iconName: "x"
+                            iconSize: 12
+                            text: "Discard"
+                            tooltip: "Discard unsaved edits"
+                            onClicked: backend.discardEdit()
+                        }
+                        RuneButton {
+                            visible: backend.currentMediaKind === "image"
+                            iconName: "crop"
+                            iconSize: 13
+                            text: "Crop"
+                            compact: true
+                            ghost: !root.cropActive
+                            active: root.cropActive
+                            tooltip: "Crop image (" + config.keybind("crop") + ")"
+                            onClicked: root.toggleCropClicked()
+                        }
+                        RuneButton {
+                            visible: backend.currentMediaKind === "image"
+                            iconName: "rotate-cw"
+                            iconSize: 13
+                            compact: true
+                            ghost: true
+                            implicitWidth: 26
+                            tooltip: "Rotate 90° CW (" + config.keybind("rotate_cw") + ")"
+                            onClicked: backend.rotateCW()
+                        }
+                        RuneButton {
+                            visible: backend.currentMediaKind === "image"
+                            iconName: "flip-h"
+                            iconSize: 13
+                            compact: true
+                            ghost: true
+                            implicitWidth: 26
+                            tooltip: "Flip horizontal (" + config.keybind("flip_h") + ")"
+                            onClicked: backend.flipH()
+                        }
                     }
                 }
 
+                // Zoom cluster wrapped in a recessed pill strip
                 Rectangle {
                     visible: backend.hasFile
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 16
-                    color: theme.borderSubtle
-                }
+                    implicitWidth: zoomRow.implicitWidth + 6
+                    implicitHeight: 32
+                    radius: theme.controlRadius + 2
+                    color: theme.surfaceRecessed
+                    border.width: 1
+                    border.color: theme.borderSubtle
 
-                // Zoom % readout + Auto-scale popup
-                RuneButton {
-                    id: zoomBtn
-                    objectName: "zoomBtn"
-                    visible: backend.hasFile
-                    compact: true
-                    active: zoomPopup.opened
-                    monospace: true
-                    text: Math.round(root.currentZoom * 100) + "%"
-                    tooltip: "Zoom & auto-scale mode"
-                    onClicked: zoomPopup.opened ? zoomPopup.close() : zoomPopup.open()
+                    RowLayout {
+                        id: zoomRow
+                        anchors.centerIn: parent
+                        spacing: 3
 
-                    Popup {
-                        id: zoomPopup
-                        objectName: "zoomPopup"
-                        parent: zoomBtn
-                        x: zoomBtn.width - width
-                        y: zoomBtn.height + 6
-                        padding: 6
-                        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-                        background: Rectangle {
-                            color: theme.surfaceElevated
-                            border.width: 1
-                            border.color: theme.borderStrong
-                            radius: Math.min(6, theme.radius)
-                        }
-                        contentItem: ColumnLayout {
-                            implicitWidth: 186
-                            spacing: 2
+                        // Zoom % readout + Auto-scale popup
+                        RuneButton {
+                            id: zoomBtn
+                            objectName: "zoomBtn"
+                            compact: true
+                            ghost: !zoomPopup.opened
+                            active: zoomPopup.opened
+                            monospace: true
+                            text: Math.round(root.currentZoom * 100) + "%"
+                            tooltip: "Zoom & auto-scale mode"
+                            onClicked: zoomPopup.opened ? zoomPopup.close() : zoomPopup.open()
 
-                            Repeater {
-                                model: [
-                                    { key: "fit", label: "Fit to window" },
-                                    { key: "fit_width", label: "Fit to width (comics)" },
-                                    { key: "fit_height", label: "Fit to height" },
-                                    { key: "fill", label: "Fill window" },
-                                    { key: "original", label: "Original size (100%)" },
-                                    { key: "shrink_only", label: "Shrink only" }
-                                ]
-                                delegate: RuneButton {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    compact: true
-                                    ghost: config.autoScaleMode !== modelData.key
-                                    active: config.autoScaleMode === modelData.key
-                                    text: (config.autoScaleMode === modelData.key ? "●  " : "") + modelData.label
-                                    onClicked: {
-                                        config.autoScaleMode = modelData.key
-                                        root.zoomResetFit()
-                                        zoomPopup.close()
+                            Popup {
+                                id: zoomPopup
+                                objectName: "zoomPopup"
+                                parent: zoomBtn
+                                x: zoomBtn.width - width
+                                y: zoomBtn.height + 6
+                                padding: 6
+                                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+                                background: Rectangle {
+                                    color: theme.surfaceElevated
+                                    border.width: 1
+                                    border.color: theme.borderStrong
+                                    radius: theme.panelRadius - 2
+                                }
+                                contentItem: ColumnLayout {
+                                    implicitWidth: 196
+                                    spacing: 2
+
+                                    Repeater {
+                                        model: [
+                                            { key: "fit", label: "Fit to window" },
+                                            { key: "fit_width", label: "Fit to width (comics)" },
+                                            { key: "fit_height", label: "Fit to height" },
+                                            { key: "fill", label: "Fill window" },
+                                            { key: "original", label: "Original size (100%)" },
+                                            { key: "shrink_only", label: "Shrink only" }
+                                        ]
+                                        delegate: RuneButton {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            compact: true
+                                            alignLeft: true
+                                            ghost: config.autoScaleMode !== modelData.key
+                                            active: config.autoScaleMode === modelData.key
+                                            iconName: config.autoScaleMode === modelData.key ? "check" : ""
+                                            iconSize: 12
+                                            text: modelData.label
+                                            onClicked: {
+                                                config.autoScaleMode = modelData.key
+                                                root.zoomResetFit()
+                                                zoomPopup.close()
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 1
+                                        Layout.topMargin: 4
+                                        Layout.bottomMargin: 4
+                                        color: theme.borderSubtle
+                                    }
+
+                                    RuneButton {
+                                        Layout.fillWidth: true
+                                        compact: true
+                                        alignLeft: true
+                                        ghost: true
+                                        text: "Reset to 100%  (1)"
+                                        onClicked: {
+                                            root.zoomActual()
+                                            zoomPopup.close()
+                                        }
                                     }
                                 }
                             }
+                        }
 
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 1
-                                Layout.topMargin: 3
-                                Layout.bottomMargin: 3
-                                color: theme.borderSubtle
-                            }
-
-                            RuneButton {
-                                Layout.fillWidth: true
-                                compact: true
-                                ghost: true
-                                text: "Reset to 100%  (1)"
-                                onClicked: {
-                                    root.zoomActual()
-                                    zoomPopup.close()
-                                }
-                            }
+                        // Zoom Persistence toggle (Lock)
+                        RuneButton {
+                            compact: true
+                            ghost: !config.persistZoom
+                            active: config.persistZoom
+                            iconName: config.persistZoom ? "lock" : "unlock"
+                            iconSize: 12
+                            text: config.persistZoom ? "Lock" : "Auto"
+                            tooltip: "Persist zoom & pan across files (" + config.keybind("toggle_persist_zoom") + ")"
+                            onClicked: config.persistZoom = !config.persistZoom
                         }
                     }
-                }
-
-                // Zoom Persistence toggle (Lock)
-                RuneButton {
-                    visible: backend.hasFile
-                    compact: true
-                    ghost: !config.persistZoom
-                    active: config.persistZoom
-                    text: config.persistZoom ? "Lock" : "Auto"
-                    tooltip: "Persist zoom & pan across files (" + config.keybind("toggle_persist_zoom") + ")"
-                    onClicked: config.persistZoom = !config.persistZoom
                 }
 
                 // Right panel toggles: Filmstrip, Info, Settings
                 RuneButton {
-                    text: "⬓"
-                    fontSize: 15
+                    iconName: "filmstrip"
+                    iconSize: 15
                     ghost: !config.showFilmstrip
                     active: config.showFilmstrip
-                    implicitWidth: 28
+                    implicitWidth: 30
+                    implicitHeight: 30
                     tooltip: "Toggle filmstrip (" + config.keybind("toggle_filmstrip") + ")"
                     onClicked: root.toggleFilmstripClicked()
                 }
                 RuneButton {
-                    text: "◨"
-                    fontSize: 15
+                    iconName: "sidebar-right"
+                    iconSize: 15
                     ghost: !config.showInfoSidebar
                     active: config.showInfoSidebar
-                    implicitWidth: 28
+                    implicitWidth: 30
+                    implicitHeight: 30
                     tooltip: "Info sidebar (" + config.keybind("toggle_info") + ")"
                     onClicked: root.toggleInfoClicked()
                 }
                 RuneButton {
-                    text: "⚙"
-                    fontSize: 14
+                    iconName: "settings"
+                    iconSize: 15
                     ghost: true
-                    implicitWidth: 28
+                    implicitWidth: 30
+                    implicitHeight: 30
                     tooltip: "Settings (" + config.keybind("settings") + ")"
                     onClicked: root.toggleSettingsClicked()
                 }

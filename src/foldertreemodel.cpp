@@ -6,6 +6,7 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QLocale>
+#include <QUrl>
 #include <algorithm>
 
 FolderTreeModel::FolderTreeModel(QObject *parent) : QAbstractListModel(parent) {
@@ -37,6 +38,7 @@ QVariant FolderTreeModel::data(const QModelIndex &index, int role) const {
     case IsActiveFileRole: return !n.isDir && n.path == m_activeFile;
     case SizeTextRole: return n.sizeText;
     case CreatedTextRole: return n.createdText;
+    case ThumbUrlRole: return n.thumbUrl;
     default: return {};
     }
 }
@@ -56,6 +58,7 @@ QHash<int, QByteArray> FolderTreeModel::roleNames() const {
         {IsActiveFileRole, "isActiveFile"},
         {SizeTextRole, "sizeText"},
         {CreatedTextRole, "createdText"},
+        {ThumbUrlRole, "thumbUrl"},
     };
 }
 
@@ -65,6 +68,7 @@ void FolderTreeModel::setRootPath(const QString &path) {
         return;
     m_rootPath = clean.isEmpty() ? "/" : clean;
     m_expandedPaths.insert(m_rootPath);
+    m_hasChildrenCache.clear();
     rebuild();
     emit rootPathChanged();
 }
@@ -73,6 +77,7 @@ void FolderTreeModel::setShowHidden(bool show) {
     if (m_showHidden == show)
         return;
     m_showHidden = show;
+    m_hasChildrenCache.clear();
     rebuild();
     emit showHiddenChanged();
 }
@@ -86,19 +91,27 @@ void FolderTreeModel::setSortOptions(const QString &sortMode, bool ascending) {
 }
 
 bool FolderTreeModel::directoryHasChildren(const QString &dirPath) const {
+    if (const auto it = m_hasChildrenCache.constFind(dirPath); it != m_hasChildrenCache.constEnd())
+        return it.value();
     QDir::Filters filters = QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot | QDir::Readable;
     if (m_showHidden)
         filters |= QDir::Hidden;
     QDirIterator it(dirPath, filters, QDirIterator::NoIteratorFlags);
+    bool found = false;
     while (it.hasNext()) {
         it.next();
         const QFileInfo fi = it.fileInfo();
-        if (fi.isDir())
-            return true;
-        if (fi.isFile() && MediaFormats::isSupportedExtension(fi.suffix()))
-            return true;
+        if (fi.isDir()) {
+            found = true;
+            break;
+        }
+        if (fi.isFile() && MediaFormats::isSupportedExtension(fi.suffix())) {
+            found = true;
+            break;
+        }
     }
-    return false;
+    m_hasChildrenCache.insert(dirPath, found);
+    return found;
 }
 
 void FolderTreeModel::appendChildren(const QString &dirPath, int depth, QList<TreeNode> &out) {
@@ -133,6 +146,7 @@ void FolderTreeModel::appendChildren(const QString &dirPath, int depth, QList<Tr
 
     QFileInfoList files = dir.entryInfoList(fileFilters);
     QList<MediaEntry> mediaEntries;
+    QHash<QString, bool> symlinkByPath;
     mediaEntries.reserve(files.size());
     for (const QFileInfo &fi : files) {
         if (!MediaFormats::isSupportedExtension(fi.suffix()))
@@ -146,6 +160,8 @@ void FolderTreeModel::appendChildren(const QString &dirPath, int depth, QList<Tr
         e.mtimeMs = fi.lastModified().toMSecsSinceEpoch();
         const QDateTime birth = fi.birthTime().isValid() ? fi.birthTime() : fi.lastModified();
         e.ctimeMs = birth.toMSecsSinceEpoch();
+        if (fi.isSymLink())
+            symlinkByPath.insert(e.path, true);
         mediaEntries.append(std::move(e));
     }
     MediaFormats::sortEntries(mediaEntries, m_sortMode, m_sortAscending, false);
@@ -157,13 +173,17 @@ void FolderTreeModel::appendChildren(const QString &dirPath, int depth, QList<Tr
         node.path = e.path;
         node.sizeText = MediaFormats::formatFileSize(e.size);
         node.createdText = locale.toString(QDateTime::fromMSecsSinceEpoch(e.ctimeMs), QLocale::ShortFormat);
+        node.thumbUrl = QString("image://thumb/%1/%2")
+                            .arg(e.mtimeMs)
+                            .arg(QString::fromUtf8(QUrl::toPercentEncoding(e.path)));
         node.depth = depth;
         node.isDir = false;
         node.isVideo = MediaFormats::isVideoExtension(e.suffix);
         node.isAnimated = (e.suffix == "gif" || e.suffix == "apng");
-        node.isSymlink = QFileInfo(e.path).isSymLink();
+        node.isSymlink = symlinkByPath.contains(e.path);
         node.expanded = false;
         node.hasChildren = false;
+        node.mtimeMs = e.mtimeMs;
         out.append(std::move(node));
     }
 }
@@ -204,11 +224,37 @@ void FolderTreeModel::toggleExpand(int row) {
     if (row < 0 || row >= m_nodes.size() || !m_nodes[row].isDir)
         return;
     const QString path = m_nodes[row].path;
-    if (m_expandedPaths.contains(path))
+    const int baseDepth = m_nodes[row].depth;
+    if (m_expandedPaths.contains(path)) {
         m_expandedPaths.remove(path);
-    else
+        m_nodes[row].expanded = false;
+        int end = row + 1;
+        while (end < m_nodes.size() && m_nodes[end].depth > baseDepth)
+            ++end;
+        if (end > row + 1) {
+            beginRemoveRows(QModelIndex(), row + 1, end - 1);
+            m_nodes.remove(row + 1, end - (row + 1));
+            endRemoveRows();
+        }
+        emit dataChanged(index(row), index(row), {ExpandedRole});
+    } else {
         m_expandedPaths.insert(path);
-    rebuild();
+        m_nodes[row].expanded = true;
+        m_hasChildrenCache.remove(path);
+        QList<TreeNode> children;
+        appendChildren(path, baseDepth + 1, children);
+        if (!children.isEmpty()) {
+            beginInsertRows(QModelIndex(), row + 1, row + children.size());
+            m_nodes.reserve(m_nodes.size() + children.size());
+            for (int i = 0; i < children.size(); ++i)
+                m_nodes.insert(row + 1 + i, std::move(children[i]));
+            endInsertRows();
+        }
+        const bool hasCh = !children.isEmpty();
+        m_hasChildrenCache.insert(path, hasCh);
+        m_nodes[row].hasChildren = hasCh;
+        emit dataChanged(index(row), index(row), {ExpandedRole, HasChildrenRole});
+    }
 }
 
 void FolderTreeModel::browseTo(const QString &folderPath, bool setAsRoot) {
@@ -240,6 +286,7 @@ void FolderTreeModel::browseTo(const QString &folderPath, bool setAsRoot) {
     }
     m_expandedPaths.insert(m_rootPath);
     m_expandedPaths.insert(target);
+    m_hasChildrenCache.clear();
 
     rebuild();
     if (rootChanged)
@@ -300,6 +347,7 @@ void FolderTreeModel::revealPath(const QString &path) {
     }
     m_expandedPaths.insert(m_rootPath);
     m_expandedPaths.insert(targetFolder);
+    m_hasChildrenCache.clear();
 
     rebuild();
     if (rootChanged)
