@@ -35,6 +35,7 @@ public:
     void setSourceImage(const QString &path, const QImage &img);
 
     Q_INVOKABLE bool crop(int x, int y, int width, int height);
+    Q_INVOKABLE QString cropToCopy(int x, int y, int width, int height);
     Q_INVOKABLE bool rotateCW();
     Q_INVOKABLE bool rotateCCW();
     Q_INVOKABLE bool flipHorizontal();

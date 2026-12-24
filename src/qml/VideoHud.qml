@@ -7,10 +7,13 @@ Rectangle {
     id: root
     property var player: null
     property bool active: false
+    property bool isFullscreen: false
     property bool revealed: false
     property bool hovered: hudHover.hovered
     readonly property bool interacting: hudHover.hovered || seekBar.pressed || volSlider.pressed
     readonly property bool shouldShow: active && (revealed || interacting)
+
+    signal toggleFullscreen()
 
     implicitHeight: 58
     visible: active && opacity > 0.01
@@ -246,6 +249,36 @@ Rectangle {
                         root.player.setLoop(!root.player.loop)
                         config.loopVideo = root.player.loop
                     }
+                }
+            }
+
+            // Fullscreen toggle (pure QML corner brackets icon)
+            RuneButton {
+                id: fsBtn
+                compact: true
+                ghost: true
+                implicitWidth: 28
+                tooltip: root.isFullscreen ? "Exit fullscreen (Esc / F11)" : "Fullscreen (F11)"
+                onClicked: root.toggleFullscreen()
+
+                Item {
+                    anchors.centerIn: parent
+                    width: 12
+                    height: 12
+                    readonly property color strokeColor: fsBtn.hovered ? theme.foreground : theme.textSecondary
+
+                    // Top-left bracket
+                    Rectangle { x: root.isFullscreen ? 2 : 0; y: root.isFullscreen ? 2 : 0; width: 4; height: 1.5; color: parent.strokeColor }
+                    Rectangle { x: root.isFullscreen ? 2 : 0; y: root.isFullscreen ? 2 : 0; width: 1.5; height: 4; color: parent.strokeColor }
+                    // Top-right bracket
+                    Rectangle { x: root.isFullscreen ? 6 : 8; y: root.isFullscreen ? 2 : 0; width: 4; height: 1.5; color: parent.strokeColor }
+                    Rectangle { x: root.isFullscreen ? 8.5 : 10.5; y: root.isFullscreen ? 2 : 0; width: 1.5; height: 4; color: parent.strokeColor }
+                    // Bottom-left bracket
+                    Rectangle { x: root.isFullscreen ? 2 : 0; y: root.isFullscreen ? 8.5 : 10.5; width: 4; height: 1.5; color: parent.strokeColor }
+                    Rectangle { x: root.isFullscreen ? 2 : 0; y: root.isFullscreen ? 6 : 8; width: 1.5; height: 4; color: parent.strokeColor }
+                    // Bottom-right bracket
+                    Rectangle { x: root.isFullscreen ? 6 : 8; y: root.isFullscreen ? 8.5 : 10.5; width: 4; height: 1.5; color: parent.strokeColor }
+                    Rectangle { x: root.isFullscreen ? 8.5 : 10.5; y: root.isFullscreen ? 6 : 8; width: 1.5; height: 4; color: parent.strokeColor }
                 }
             }
         }

@@ -79,6 +79,70 @@ bool ImageEditor::crop(int x, int y, int width, int height) {
     return true;
 }
 
+QString ImageEditor::cropToCopy(int x, int y, int width, int height) {
+    if (!ensureLoaded())
+        return {};
+    const QRect bounds = m_working.rect();
+    const QRect rect = QRect(x, y, width, height).intersected(bounds);
+    if (rect.isEmpty() || rect.width() < 1 || rect.height() < 1) {
+        m_lastError = "Crop region is empty";
+        emit changed();
+        return {};
+    }
+
+    const QFileInfo info(m_activePath);
+    const QString origSuffix = info.suffix().toLower();
+    QString outSuffix = "png";
+    QByteArray fmt = "PNG";
+    int quality = -1;
+    if (origSuffix == "jpg" || origSuffix == "jpeg" || origSuffix == "jpe" || origSuffix == "jfif") {
+        outSuffix = origSuffix;
+        fmt = "JPEG";
+        quality = 95;
+    } else if (origSuffix == "webp") {
+        outSuffix = "webp";
+        fmt = "WEBP";
+        quality = 95;
+    } else if (origSuffix == "bmp") {
+        outSuffix = "bmp";
+        fmt = "BMP";
+    } else if (origSuffix == "tif" || origSuffix == "tiff") {
+        outSuffix = origSuffix;
+        fmt = "TIFF";
+    }
+
+    const QString dirPath = info.absolutePath();
+    const QString baseName = info.completeBaseName();
+    QString dest = QString("%1/%2_crop.%3").arg(dirPath, baseName, outSuffix);
+    for (int n = 2; QFileInfo::exists(dest); ++n) {
+        dest = QString("%1/%2_crop_%3.%4").arg(dirPath, baseName).arg(n).arg(outSuffix);
+    }
+
+    const QImage cropped = m_working.copy(rect);
+    QSaveFile file(dest);
+    file.setDirectWriteFallback(false);
+    if (!file.open(QIODevice::WriteOnly)) {
+        m_lastError = file.errorString();
+        emit changed();
+        return {};
+    }
+    if (!cropped.save(&file, fmt.constData(), quality)) {
+        file.cancelWriting();
+        m_lastError = QString("Failed to encode %1").arg(QString::fromLatin1(fmt));
+        emit changed();
+        return {};
+    }
+    if (!file.commit()) {
+        m_lastError = file.errorString();
+        emit changed();
+        return {};
+    }
+
+    m_lastError.clear();
+    emit changed();
+    return dest;
+}
+
 bool ImageEditor::rotateCW() {
     if (!ensureLoaded())
         return false;

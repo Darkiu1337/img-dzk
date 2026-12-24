@@ -61,10 +61,10 @@ ApplicationWindow {
     Shortcut { sequence: config.keybind("first_file"); enabled: !settingsDialog.opened; onActivated: backend.firstFile() }
     Shortcut { sequence: config.keybind("last_file"); enabled: !settingsDialog.opened; onActivated: backend.lastFile() }
 
-    // Bare arrow keys: seek & volume on video, pan canvas on image
+    // Bare arrow keys: seek & volume on video, pan canvas on image (also allowed while cropping)
     Shortcut {
         sequence: "Left"
-        enabled: win.singleKeyEnabled && !canvas.cropMode && backend.hasFile
+        enabled: win.singleKeyEnabled && backend.hasFile
         onActivated: {
             if (canvas.isVideo && canvas.videoItem) {
                 canvas.videoItem.seekRelative(-config.seekStepSeconds)
@@ -76,7 +76,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Right"
-        enabled: win.singleKeyEnabled && !canvas.cropMode && backend.hasFile
+        enabled: win.singleKeyEnabled && backend.hasFile
         onActivated: {
             if (canvas.isVideo && canvas.videoItem) {
                 canvas.videoItem.seekRelative(config.seekStepSeconds)
@@ -88,7 +88,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Up"
-        enabled: win.singleKeyEnabled && !canvas.cropMode && backend.hasFile
+        enabled: win.singleKeyEnabled && backend.hasFile
         onActivated: {
             if (canvas.isVideo && canvas.videoItem) {
                 canvas.videoItem.adjustVolume(config.volumeStep)
@@ -100,7 +100,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Down"
-        enabled: win.singleKeyEnabled && !canvas.cropMode && backend.hasFile
+        enabled: win.singleKeyEnabled && backend.hasFile
         onActivated: {
             if (canvas.isVideo && canvas.videoItem) {
                 canvas.videoItem.adjustVolume(-config.volumeStep)
@@ -110,10 +110,10 @@ ApplicationWindow {
             }
         }
     }
-    Shortcut { sequence: "Shift+Left"; enabled: win.singleKeyEnabled && !canvas.cropMode; onActivated: canvas.panBy(config.panStepPx * 3, 0) }
-    Shortcut { sequence: "Shift+Right"; enabled: win.singleKeyEnabled && !canvas.cropMode; onActivated: canvas.panBy(-config.panStepPx * 3, 0) }
-    Shortcut { sequence: "Shift+Up"; enabled: win.singleKeyEnabled && !canvas.cropMode; onActivated: canvas.panBy(0, config.panStepPx * 3) }
-    Shortcut { sequence: "Shift+Down"; enabled: win.singleKeyEnabled && !canvas.cropMode; onActivated: canvas.panBy(0, -config.panStepPx * 3) }
+    Shortcut { sequence: "Shift+Left"; enabled: win.singleKeyEnabled; onActivated: canvas.panBy(config.panStepPx * 3, 0) }
+    Shortcut { sequence: "Shift+Right"; enabled: win.singleKeyEnabled; onActivated: canvas.panBy(-config.panStepPx * 3, 0) }
+    Shortcut { sequence: "Shift+Up"; enabled: win.singleKeyEnabled; onActivated: canvas.panBy(0, config.panStepPx * 3) }
+    Shortcut { sequence: "Shift+Down"; enabled: win.singleKeyEnabled; onActivated: canvas.panBy(0, -config.panStepPx * 3) }
 
     // Zoom & View (supports both images and videos)
     Shortcut {
@@ -201,6 +201,12 @@ ApplicationWindow {
         }
     }
     Shortcut { sequence: config.keybind("toggle_fullscreen"); onActivated: win.toggleFullscreen() }
+    Shortcut {
+        sequence: "Escape"
+        enabled: !settingsDialog.opened && !resizeDialog.opened && !helpOverlay.opened
+                 && !canvas.cropMode && win.isFullscreen
+        onActivated: win.showNormal()
+    }
     Shortcut { sequence: config.keybind("open_file"); onActivated: backend.requestOpenFile() }
     Shortcut { sequence: config.keybind("open_folder"); onActivated: backend.requestOpenFolder() }
     Shortcut { sequence: config.keybind("close_tab"); onActivated: if (tabsModel.activeTabIndex >= 0) tabsModel.closeTab(tabsModel.activeTabIndex) }
@@ -347,7 +353,9 @@ ApplicationWindow {
                 VideoHud {
                     id: videoHud
                     active: canvas.isVideo && backend.hasFile
+                    isFullscreen: win.isFullscreen
                     player: canvas.videoItem
+                    onToggleFullscreen: win.toggleFullscreen()
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: filmstrip.shouldShow ? (filmstrip.height + 14) : 18

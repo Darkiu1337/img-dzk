@@ -427,14 +427,15 @@ void Backend::trashCurrentFile() {
 
 bool Backend::cropCurrent(int x, int y, int width, int height) {
     if (m_currentMediaKind == "video") return false;
-    const bool ok = m_editor.crop(x, y, width, height);
-    if (ok) {
-        refreshMetadata();
-        showToast(tr("Cropped to %1 × %2").arg(m_editor.imageWidth()).arg(m_editor.imageHeight()));
-    } else if (!m_editor.lastError().isEmpty()) {
-        showToast(m_editor.lastError(), 2800);
+    const QString copyPath = m_editor.cropToCopy(x, y, width, height);
+    if (!copyPath.isEmpty()) {
+        openPath(copyPath);
+        showToast(tr("Saved cropped copy: %1").arg(QFileInfo(copyPath).fileName()), 2600);
+        return true;
     }
-    return ok;
+    if (!m_editor.lastError().isEmpty())
+        showToast(m_editor.lastError(), 2800);
+    return false;
 }
 
 bool Backend::rotateCW() {

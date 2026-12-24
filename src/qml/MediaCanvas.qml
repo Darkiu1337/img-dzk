@@ -380,6 +380,10 @@ Item {
             imageWidth: root.mediaWidth
             imageHeight: root.mediaHeight
             zoom: root.zoom
+            viewportX: -mediaStage.x
+            viewportY: -mediaStage.y
+            viewportW: root.width
+            viewportH: root.height
             onApplyCrop: function(x, y, w, h) {
                 root.cropMode = false
                 root.cropApplied(x, y, w, h)
@@ -387,6 +391,19 @@ Item {
             onCancelCrop: {
                 root.cropMode = false
                 root.cropCancelled()
+            }
+        }
+    }
+
+    // Allow wheel zoom (and Ctrl+Scroll) while cropping when interactArea is hidden
+    WheelHandler {
+        enabled: root.cropMode && backend.hasFile && !root.isVideo
+        onWheel: function(wheel) {
+            const hasCtrl = (wheel.modifiers & Qt.ControlModifier) !== 0
+            if (hasCtrl || config.wheelAction === "zoom") {
+                const factor = wheel.angleDelta.y > 0 ? config.zoomStepFactor : (1.0 / config.zoomStepFactor)
+                root.zoomBy(factor, wheel.x, wheel.y)
+                wheel.accepted = true
             }
         }
     }

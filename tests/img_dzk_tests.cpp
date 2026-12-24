@@ -237,6 +237,18 @@ private slots:
         QVERIFY(!editor.dirty());
         QImage reloaded(savedPath);
         QCOMPARE(reloaded.size(), QSize(100, 160));
+
+        // Verify cropToCopy writes sibling copies without modifying the original.
+        ImageEditor copyEd;
+        copyEd.setActiveFile(path);
+        const QString copy1 = copyEd.cropToCopy(10, 10, 60, 40);
+        const QString copy2 = copyEd.cropToCopy(20, 20, 50, 30);
+        QCOMPARE(copy1, dir.path() + "/edit_crop.png");
+        QCOMPARE(copy2, dir.path() + "/edit_crop_2.png");
+        QVERIFY(!copyEd.dirty());
+        QCOMPARE(QImage(path).size(), QSize(200, 100));
+        QCOMPARE(QImage(copy1).size(), QSize(60, 40));
+        QCOMPARE(QImage(copy2).size(), QSize(50, 30));
     }
 
     void smartTabsAndZoomPersistence() {

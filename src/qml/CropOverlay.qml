@@ -5,6 +5,10 @@ Item {
     property int imageWidth: 1
     property int imageHeight: 1
     property double zoom: 1.0
+    property real viewportX: 0
+    property real viewportY: 0
+    property real viewportW: width
+    property real viewportH: height
 
     // Normalized crop box in image pixel coordinates
     property real cropX: 0
@@ -161,12 +165,16 @@ Item {
         }
     }
 
-    // Floating compact crop toolbar
+    // Floating compact crop toolbar (clamped to the visible canvas viewport)
     Rectangle {
-        anchors.horizontalCenter: cropBox.horizontalCenter
-        y: Math.min(root.height - height - 8, Math.max(8, root.sy + root.sh + 10))
         width: toolbarRow.implicitWidth + 16
         height: 36
+        x: Math.max(root.viewportX + 8,
+                    Math.min(root.viewportX + root.viewportW - width - 8,
+                             root.sx + (root.sw - width) / 2))
+        y: Math.max(root.viewportY + 8,
+                    Math.min(root.viewportY + root.viewportH - height - 8,
+                             root.sy + root.sh + 10))
         radius: Math.min(6, theme.radius)
         color: theme.surfaceElevated
         border.width: 1
