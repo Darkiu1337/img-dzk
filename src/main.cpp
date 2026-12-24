@@ -54,7 +54,7 @@ int main(int argc, char *argv[]) {
     }
 
     app.setApplicationName("img-dzk");
-    app.setApplicationVersion("0.2.0");
+    app.setApplicationVersion("0.2.1");
     app.setDesktopFileName("img-dzk");
     app.setWindowIcon(QIcon::fromTheme("img-dzk", QIcon(":/img-dzk.svg")));
 

@@ -33,18 +33,6 @@ Rectangle {
     border.width: 1
     border.color: theme.borderStrong
 
-    // Subtle 1px top specular highlight
-    Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.leftMargin: parent.radius
-        anchors.rightMargin: parent.radius
-        anchors.topMargin: 1
-        height: 1
-        color: theme.surfaceHighlight
-    }
-
     function poke() {
         if (!active) return
         revealed = true

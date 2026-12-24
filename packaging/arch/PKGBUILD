@@ -1,6 +1,6 @@
 # Maintainer: Darkiu1337 <88014739+Darkiu1337@users.noreply.github.com>
 pkgname=img-dzk
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='Fast native Wayland image and video viewer built with C++20, Qt 6 Quick, and libmpv'
 arch=('x86_64' 'aarch64')

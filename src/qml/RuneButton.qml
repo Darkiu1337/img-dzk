@@ -64,19 +64,6 @@ AbstractButton {
         }
         Behavior on color { ColorAnimation { duration: 100 } }
         Behavior on border.color { ColorAnimation { duration: 100 } }
-
-        // Subtle 1px top specular highlight on solid buttons
-        Rectangle {
-            visible: !root.ghost && !root.active && !root.accent && !root.down
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.leftMargin: Math.max(2, parent.radius - 1)
-            anchors.rightMargin: Math.max(2, parent.radius - 1)
-            anchors.topMargin: 1
-            height: 1
-            color: theme.surfaceHighlight
-        }
     }
 
     contentItem: Item {
