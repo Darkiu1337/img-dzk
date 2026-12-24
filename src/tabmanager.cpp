@@ -64,7 +64,8 @@ void TabManager::applySortAndRecursive(const QString &sortMode, bool ascending, 
         FolderTab *t = m_tabs[i];
         const QString keepPath = t->model->pathAt(t->currentIndex);
         if (recChanged) {
-            t->model->loadFolder(t->folderPath, m_sortMode, m_sortAscending, m_recursive);
+            t->lastSelectedPath = keepPath;
+            t->model->loadFolder(t->folderPath, m_sortMode, m_sortAscending, m_recursive, keepPath);
         } else {
             t->model->resort(m_sortMode, m_sortAscending);
         }
@@ -86,15 +87,15 @@ int TabManager::findTabByFolder(const QString &canonicalFolder) const {
     return -1;
 }
 
-int TabManager::createTab(const QString &canonicalFolder) {
+int TabManager::createTab(const QString &canonicalFolder, const QString &seedFilePath) {
     auto *tab = new FolderTab();
     tab->model = new FolderListModel(this);
     tab->folderPath = canonicalFolder;
     const QFileInfo fi(canonicalFolder);
     tab->folderName = fi.fileName().isEmpty() ? canonicalFolder : fi.fileName();
-    tab->model->loadFolder(canonicalFolder, m_sortMode, m_sortAscending, m_recursive);
 
     const int newRow = m_tabs.size();
+    // Connect reloaded before loadFolder so async recursive scans update selection when done.
     connect(tab->model, &FolderListModel::reloaded, this, [this, tab](const QString &) {
         const int row = m_tabs.indexOf(tab);
         if (row < 0) return;
@@ -122,6 +123,8 @@ int TabManager::createTab(const QString &canonicalFolder) {
     m_tabs.append(tab);
     endInsertRows();
     emit countChanged();
+
+    tab->model->loadFolder(canonicalFolder, m_sortMode, m_sortAscending, m_recursive, seedFilePath);
     return newRow;
 }
 
@@ -142,7 +145,7 @@ QPair<int, int> TabManager::openPath(const QString &path) {
 
     int tabIdx = findTabByFolder(canonicalFolder);
     if (tabIdx < 0) {
-        tabIdx = createTab(canonicalFolder);
+        tabIdx = createTab(canonicalFolder, isDir ? QString() : canonicalPath);
     }
 
     FolderTab *tab = m_tabs[tabIdx];
@@ -153,7 +156,7 @@ QPair<int, int> TabManager::openPath(const QString &path) {
                       : (tab->model->count() > 0 ? 0 : -1);
     } else {
         fileIdx = tab->model->indexOfPath(canonicalPath);
-        if (fileIdx < 0) {
+        if (fileIdx < 0 && !tab->model->scanning()) {
             // File may have just been created on disk.
             tab->model->reload();
             fileIdx = tab->model->indexOfPath(canonicalPath);
@@ -163,7 +166,7 @@ QPair<int, int> TabManager::openPath(const QString &path) {
     }
 
     tab->currentIndex = fileIdx;
-    tab->lastSelectedPath = tab->model->pathAt(fileIdx);
+    tab->lastSelectedPath = (!isDir && fileIdx < 0) ? canonicalPath : tab->model->pathAt(fileIdx);
     const int prevActive = m_activeIndex;
     m_activeIndex = tabIdx;
     if (prevActive >= 0 && prevActive < m_tabs.size())
@@ -199,9 +202,13 @@ void TabManager::navigateActiveTabToFolder(const QString &folderPath, bool openI
     tab->zoom = 1.0;
     tab->panX = 0.0;
     tab->panY = 0.0;
+    tab->lastSelectedPath.clear();
+    tab->currentIndex = -1;
     tab->model->loadFolder(canonical, m_sortMode, m_sortAscending, m_recursive);
-    tab->currentIndex = tab->model->count() > 0 ? 0 : -1;
-    tab->lastSelectedPath = tab->model->pathAt(tab->currentIndex);
+    if (!tab->model->scanning()) {
+        tab->currentIndex = tab->model->count() > 0 ? 0 : -1;
+        tab->lastSelectedPath = tab->model->pathAt(tab->currentIndex);
+    }
     notifyTabDataChanged(m_activeIndex);
     emit activeTabChanged();
     emit activeFileChanged();

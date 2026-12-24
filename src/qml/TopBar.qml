@@ -212,8 +212,18 @@ Rectangle {
                     }
 
                     RuneBadge {
-                        visible: backend.hasFile && backend.totalCount > 0
+                        visible: backend.hasFile && backend.totalCount > 0 && !backend.scanning
                         text: (backend.currentIndex + 1) + " / " + backend.totalCount
+                    }
+
+                    RuneButton {
+                        visible: backend.scanning
+                        compact: true
+                        active: true
+                        monospace: true
+                        text: "Scanning… " + backend.scannedCount + "  ×"
+                        tooltip: "Cancel recursive folder scan"
+                        onClicked: backend.cancelScan()
                     }
 
                     // Sort chip

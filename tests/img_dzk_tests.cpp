@@ -345,6 +345,43 @@ private slots:
 
         QVERIFY2(warnings.isEmpty(), qPrintable("Runtime QML warnings:\n" + warnings.join('\n')));
     }
+
+    void asyncRecursiveScanAndHiddenSkip() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString nested = dir.path() + "/albums/trip";
+        const QString cacheDir = dir.path() + "/.cache";
+        const QString nodeModules = dir.path() + "/node_modules/pkg";
+        QDir().mkpath(nested);
+        QDir().mkpath(cacheDir);
+        QDir().mkpath(nodeModules);
+
+        QVERIFY(writeTestPng(dir.path() + "/root.png", 32, 32, Qt::red));
+        QVERIFY(writeTestPng(nested + "/photo.png", 32, 32, Qt::green));
+        QVERIFY(writeTestPng(cacheDir + "/cached.png", 32, 32, Qt::blue));
+        QVERIFY(writeTestPng(nodeModules + "/icon.png", 32, 32, Qt::yellow));
+
+        FolderListModel model;
+        QSignalSpy reloadedSpy(&model, &FolderListModel::reloaded);
+        model.loadFolder(dir.path(), "name", true, true);
+        QVERIFY(model.scanning());
+        QVERIFY(reloadedSpy.wait(5000));
+        QVERIFY(!model.scanning());
+        QCOMPARE(model.count(), 2);
+
+        QStringList names;
+        for (int i = 0; i < model.count(); ++i)
+            names.append(model.fileNameAt(i));
+        QVERIFY(names.contains("root.png"));
+        QVERIFY(names.contains("photo.png"));
+        QVERIFY(!names.contains("cached.png"));
+        QVERIFY(!names.contains("icon.png"));
+
+        // Verify cancelScan() cleanly stops an in-flight scan without hanging.
+        model.loadFolder(dir.path(), "name", true, true);
+        model.cancelScan();
+        QVERIFY(!model.scanning());
+    }
 };
 
 QTEST_MAIN(ImgDzkTests)

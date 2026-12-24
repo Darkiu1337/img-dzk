@@ -68,13 +68,16 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Drop images, videos, or a folder here"
+            text: backend.scanning
+                  ? ("Scanning subfolders… (" + backend.scannedCount + " found)")
+                  : "Drop images, videos, or a folder here"
             font.pixelSize: 15
             font.weight: Font.Medium
             color: theme.foreground
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
+            visible: !backend.scanning
             text: "Ctrl+O to open a file  ·  Ctrl+Shift+O for a folder  ·  ? for shortcuts"
             font.pixelSize: 12
             color: theme.textMuted
@@ -84,11 +87,18 @@ Item {
             spacing: 8
 
             RuneButton {
+                visible: backend.scanning
+                text: "Cancel"
+                onClicked: backend.cancelScan()
+            }
+            RuneButton {
+                visible: !backend.scanning
                 text: "Open file"
                 accent: true
                 onClicked: backend.requestOpenFile()
             }
             RuneButton {
+                visible: !backend.scanning
                 text: "Open folder"
                 onClicked: backend.requestOpenFolder()
             }

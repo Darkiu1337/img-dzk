@@ -2,9 +2,13 @@
 
 #include <QDateTime>
 #include <QDir>
-#include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFileInfo>
+#include <QMetaObject>
+#include <QPointer>
+#include <QSet>
 #include <QUrl>
+#include <QtConcurrent>
 
 namespace {
 
@@ -28,13 +32,30 @@ MediaEntry buildEntry(const QFileInfo &fi) {
     return e;
 }
 
+bool shouldSkipSubdir(const QString &absPath, const QString &name) {
+    static const QSet<QString> virtualRoots{"/proc", "/sys", "/dev", "/run"};
+    if (virtualRoots.contains(absPath))
+        return true;
+    if (name.startsWith('.'))
+        return true;
+    static const QSet<QString> heavyDirs{"node_modules", "__pycache__", ".git", ".cache"};
+    return heavyDirs.contains(name);
+}
+
 } // namespace
 
-FolderListModel::FolderListModel(QObject *parent) : QAbstractListModel(parent) {
+FolderListModel::FolderListModel(QObject *parent)
+    : QAbstractListModel(parent),
+      m_cancelToken(std::make_shared<std::atomic<bool>>(false)) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(150);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
     connect(&m_debounce, &QTimer::timeout, this, &FolderListModel::reload);
+}
+
+FolderListModel::~FolderListModel() {
+    if (m_cancelToken)
+        m_cancelToken->store(true);
 }
 
 int FolderListModel::rowCount(const QModelIndex &parent) const {
@@ -76,19 +97,39 @@ QHash<int, QByteArray> FolderListModel::roleNames() const {
     };
 }
 
+void FolderListModel::cancelScan() {
+    ++m_generation;
+    if (m_cancelToken)
+        m_cancelToken->store(true);
+    m_cancelToken = std::make_shared<std::atomic<bool>>(false);
+    if (m_scanning) {
+        m_scanning = false;
+        emit scanningChanged();
+    }
+}
+
 void FolderListModel::loadFolder(const QString &folderPath, const QString &sortMode,
-                                 bool ascending, bool recursive) {
+                                 bool ascending, bool recursive, const QString &seedFilePath) {
+    cancelScan();
     const QFileInfo fi(folderPath);
     const QString canonical = fi.canonicalFilePath().isEmpty() ? fi.absoluteFilePath() : fi.canonicalFilePath();
     m_folderPath = canonical;
     m_sortMode = sortMode;
     m_ascending = ascending;
     m_recursive = recursive;
-    scan();
+    m_truncated = false;
+    m_scannedCount = 0;
+
+    if (m_recursive) {
+        scanAsync(seedFilePath);
+    } else {
+        scanSync();
+    }
     rearmWatcher();
     emit folderChanged();
     emit recursiveChanged();
-    emit reloaded(m_folderPath);
+    if (!m_recursive)
+        emit reloaded(m_folderPath);
 }
 
 void FolderListModel::resort(const QString &sortMode, bool ascending) {
@@ -113,9 +154,16 @@ void FolderListModel::setRecursive(bool recursive) {
 void FolderListModel::reload() {
     if (m_folderPath.isEmpty())
         return;
-    scan();
+    cancelScan();
+    m_truncated = false;
+    m_scannedCount = 0;
+    if (m_recursive) {
+        scanAsync({});
+    } else {
+        scanSync();
+        emit reloaded(m_folderPath);
+    }
     rearmWatcher();
-    emit reloaded(m_folderPath);
 }
 
 void FolderListModel::rearmWatcher() {
@@ -126,25 +174,15 @@ void FolderListModel::rearmWatcher() {
         m_watcher.addPath(m_folderPath);
 }
 
-void FolderListModel::scan() {
+void FolderListModel::scanSync() {
     QList<MediaEntry> items;
     if (!m_folderPath.isEmpty() && QFileInfo(m_folderPath).isDir()) {
-        if (m_recursive) {
-            QDirIterator it(m_folderPath, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
-            while (it.hasNext()) {
-                it.next();
-                const QFileInfo fi = it.fileInfo();
-                if (MediaFormats::isSupportedExtension(fi.suffix()))
-                    items.append(buildEntry(fi));
-            }
-        } else {
-            QDir dir(m_folderPath);
-            const QFileInfoList list = dir.entryInfoList(QDir::Files | QDir::Readable | QDir::NoDotAndDotDot);
-            items.reserve(list.size());
-            for (const QFileInfo &fi : list) {
-                if (MediaFormats::isSupportedExtension(fi.suffix()))
-                    items.append(buildEntry(fi));
-            }
+        QDir dir(m_folderPath);
+        const QFileInfoList list = dir.entryInfoList(QDir::Files | QDir::Readable | QDir::NoDotAndDotDot);
+        items.reserve(list.size());
+        for (const QFileInfo &fi : list) {
+            if (MediaFormats::isSupportedExtension(fi.suffix()))
+                items.append(buildEntry(fi));
         }
     }
     MediaFormats::sortEntries(items, m_sortMode, m_ascending);
@@ -155,6 +193,126 @@ void FolderListModel::scan() {
     endResetModel();
     if (oldCount != m_entries.size())
         emit countChanged();
+    if (m_scanning) {
+        m_scanning = false;
+        emit scanningChanged();
+    }
+}
+
+void FolderListModel::scanAsync(const QString &seedFilePath) {
+    // Immediately reset entries, optionally seeding the explicitly opened file
+    // so it renders without waiting for the recursive directory walk.
+    QList<MediaEntry> seeded;
+    if (!seedFilePath.isEmpty()) {
+        const QFileInfo sfi(seedFilePath);
+        if (sfi.exists() && sfi.isFile() && MediaFormats::isSupportedExtension(sfi.suffix()))
+            seeded.append(buildEntry(sfi));
+    }
+
+    const int oldCount = m_entries.size();
+    beginResetModel();
+    m_entries = std::move(seeded);
+    endResetModel();
+    if (oldCount != m_entries.size())
+        emit countChanged();
+
+    m_scanning = true;
+    m_scannedCount = m_entries.size();
+    m_truncated = false;
+    emit scanningChanged();
+
+    const quint64 gen = m_generation;
+    const auto token = m_cancelToken;
+    const QString rootPath = m_folderPath;
+    const QString sortMode = m_sortMode;
+    const bool ascending = m_ascending;
+    QPointer<FolderListModel> self(this);
+
+    (void)QtConcurrent::run([self, gen, token, rootPath, sortMode, ascending] {
+        QList<MediaEntry> items;
+        bool truncated = false;
+
+        if (!rootPath.isEmpty() && QFileInfo(rootPath).isDir()) {
+            QStringList stack;
+            stack.append(rootPath);
+            QElapsedTimer progressTimer;
+            progressTimer.start();
+
+            while (!stack.isEmpty()) {
+                if (token->load())
+                    return;
+
+                const QString currentDir = stack.takeLast();
+                QDir dir(currentDir);
+                const QFileInfoList entries = dir.entryInfoList(
+                    QDir::Files | QDir::Dirs | QDir::Readable | QDir::NoDotAndDotDot);
+
+                for (const QFileInfo &fi : entries) {
+                    if (token->load())
+                        return;
+
+                    if (fi.isDir()) {
+                        // Skip symlinks to prevent directory cycles.
+                        if (fi.isSymLink())
+                            continue;
+                        if (shouldSkipSubdir(fi.absoluteFilePath(), fi.fileName()))
+                            continue;
+                        stack.append(fi.absoluteFilePath());
+                    } else if (fi.isFile() && MediaFormats::isSupportedExtension(fi.suffix())) {
+                        items.append(buildEntry(fi));
+                        if (items.size() >= MaxRecursiveFiles) {
+                            truncated = true;
+                            stack.clear();
+                            break;
+                        }
+                    }
+                }
+
+                if (progressTimer.elapsed() >= 150 && self && !token->load()) {
+                    const int found = items.size();
+                    progressTimer.restart();
+                    QMetaObject::invokeMethod(
+                        self,
+                        [self, gen, token, found] {
+                            if (!self || self->m_generation != gen || token->load())
+                                return;
+                            self->m_scannedCount = found;
+                            emit self->scanningChanged();
+                        },
+                        Qt::QueuedConnection);
+                }
+            }
+        }
+
+        if (token->load())
+            return;
+
+        MediaFormats::sortEntries(items, sortMode, ascending);
+
+        if (!self || token->load())
+            return;
+
+        QMetaObject::invokeMethod(
+            self,
+            [self, gen, token, truncated, items = std::move(items)]() mutable {
+                if (!self || self->m_generation != gen || token->load())
+                    return;
+                const int prevCount = self->m_entries.size();
+                self->beginResetModel();
+                self->m_entries = std::move(items);
+                self->endResetModel();
+                self->m_scanning = false;
+                self->m_scannedCount = self->m_entries.size();
+                self->m_truncated = truncated;
+                if (prevCount != self->m_entries.size())
+                    emit self->countChanged();
+                emit self->scanningChanged();
+                emit self->reloaded(self->m_folderPath);
+                if (truncated)
+                    emit self->truncatedWarning();
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 int FolderListModel::indexOfPath(const QString &path) const {

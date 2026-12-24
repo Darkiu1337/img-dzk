@@ -67,7 +67,7 @@ signals:
 
 private:
     int findTabByFolder(const QString &canonicalFolder) const;
-    int createTab(const QString &canonicalFolder);
+    int createTab(const QString &canonicalFolder, const QString &seedFilePath = {});
     void notifyTabDataChanged(int index);
 
     QList<FolderTab *> m_tabs;

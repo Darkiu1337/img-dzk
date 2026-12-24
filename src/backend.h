@@ -9,6 +9,7 @@
 #include "tabmanager.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -29,6 +30,8 @@ class Backend : public QObject {
     Q_PROPERTY(QString homePath READ homePath CONSTANT)
     Q_PROPERTY(qint64 currentMtime READ currentMtime NOTIFY activeFileChanged)
     Q_PROPERTY(bool hasLoadedVideo READ hasLoadedVideo NOTIFY hasLoadedVideoChanged)
+    Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
+    Q_PROPERTY(int scannedCount READ scannedCount NOTIFY scanningChanged)
 
     Q_PROPERTY(double zoom READ zoom WRITE setZoom NOTIFY viewStateChanged)
     Q_PROPERTY(double panX READ panX WRITE setPanX NOTIFY viewStateChanged)
@@ -61,6 +64,8 @@ public:
     QString homePath() const;
     qint64 currentMtime() const { return m_currentMtime; }
     bool hasLoadedVideo() const { return m_hasLoadedVideo; }
+    bool scanning() const;
+    int scannedCount() const;
 
     double zoom() const;
     double panX() const;
@@ -114,6 +119,7 @@ public:
     Q_INVOKABLE void showToast(const QString &message, int durationMs = 2000);
     Q_INVOKABLE void setViewTransform(double zoom, double panX, double panY, bool userModified);
     Q_INVOKABLE void refreshHistogram();
+    Q_INVOKABLE void cancelScan();
     Q_INVOKABLE QVariantList keybindList() const;
 
 signals:
@@ -121,6 +127,7 @@ signals:
     void activeImageUrlChanged();
     void activeFolderModelChanged();
     void hasLoadedVideoChanged();
+    void scanningChanged();
     void viewStateChanged();
     void toastChanged();
     void raiseWindowRequested();
@@ -128,11 +135,13 @@ signals:
 
 private:
     void syncActiveFile();
+    void reconnectActiveModelSignals();
     void prefetchNeighbors();
     void refreshMetadata();
 
     Config *m_config;
     MediaImageProvider *m_mediaProvider;
+    QPointer<FolderListModel> m_connectedModel;
     TabManager m_tabs;
     FolderTreeModel m_folderTree;
     MetadataExtractor m_metadata;

@@ -19,6 +19,8 @@ Backend::Backend(Config *config, MediaImageProvider *mediaProvider, QObject *par
 
     m_tabs.setSortOptions(m_config->sortMode(), m_config->sortAscending(), m_config->recursive());
     m_folderTree.setRootPath("/");
+    // Start expanded to the user's home folder instead of collapsed at "/".
+    m_folderTree.revealPath(QDir::homePath());
 
     m_toastTimer.setSingleShot(true);
     connect(&m_toastTimer, &QTimer::timeout, this, [this] {
@@ -27,7 +29,9 @@ Backend::Backend(Config *config, MediaImageProvider *mediaProvider, QObject *par
     });
 
     connect(&m_tabs, &TabManager::activeTabChanged, this, [this] {
+        reconnectActiveModelSignals();
         emit activeFolderModelChanged();
+        emit scanningChanged();
         emit viewStateChanged();
     });
     connect(&m_tabs, &TabManager::activeFileChanged, this, &Backend::syncActiveFile);
@@ -104,6 +108,38 @@ int Backend::totalCount() const {
 FolderListModel *Backend::activeFolderModel() const {
     const auto *tab = m_tabs.activeTab();
     return tab ? tab->model : nullptr;
+}
+
+bool Backend::scanning() const {
+    const auto *model = activeFolderModel();
+    return model && model->scanning();
+}
+
+int Backend::scannedCount() const {
+    const auto *model = activeFolderModel();
+    return model ? model->scannedCount() : 0;
+}
+
+void Backend::cancelScan() {
+    if (auto *model = activeFolderModel())
+        model->cancelScan();
+}
+
+void Backend::reconnectActiveModelSignals() {
+    FolderListModel *next = activeFolderModel();
+    if (m_connectedModel == next)
+        return;
+    if (m_connectedModel) {
+        disconnect(m_connectedModel, &FolderListModel::scanningChanged, this, &Backend::scanningChanged);
+        disconnect(m_connectedModel, &FolderListModel::truncatedWarning, this, nullptr);
+    }
+    m_connectedModel = next;
+    if (m_connectedModel) {
+        connect(m_connectedModel, &FolderListModel::scanningChanged, this, &Backend::scanningChanged);
+        connect(m_connectedModel, &FolderListModel::truncatedWarning, this, [this] {
+            showToast(tr("Showing first 25,000 files — pick a more specific folder"), 3500);
+        });
+    }
 }
 
 QString Backend::currentImageUrl() const {
