@@ -113,6 +113,16 @@ echo "Building img-dzk..."
 echo "Installing img-dzk to $prefix..."
 cmake --install "$root/build" --prefix "$prefix"
 
+if [[ "$prefix" == "$HOME/.local" ]] && command -v omarchy-theme-set-icons >/dev/null 2>&1 && [[ -f "$root/share/omarchy/img-dzk.svg.tpl" ]]; then
+  echo "Installing Omarchy Papercraft icon template..."
+  mkdir -p "$HOME/.config/omarchy/icons/papercraft"
+  cp "$root/share/omarchy/img-dzk.svg.tpl" "$HOME/.config/omarchy/icons/papercraft/img-dzk.svg.tpl"
+  if command -v omarchy-icons-current >/dev/null 2>&1 && [[ "$(omarchy-icons-current --id 2>/dev/null || true)" == "papercraft" ]]; then
+    rm -f "$prefix/share/icons/hicolor/scalable/apps/img-dzk.svg"
+    omarchy-theme-set-icons
+  fi
+fi
+
 echo "Refreshing desktop MIME & icon caches..."
 refresh_caches
 
