@@ -98,6 +98,7 @@ private slots:
         {
             Config cfg(cfgPath);
             // Verify balanced [cache] defaults before mutating.
+            QCOMPARE(cfg.fontFamily(), QString());
             QCOMPARE(cfg.imageCacheMb(), 512);
             QCOMPARE(cfg.preloadAhead(), 3);
             QCOMPARE(cfg.preloadBehind(), 2);
@@ -110,6 +111,7 @@ private slots:
             cfg.setSeekStepSeconds(10);
             cfg.setVolumeStep(8);
             cfg.setFilmstripPinned(true);
+            cfg.setFontFamily("Adwaita Sans");
             cfg.setImageCacheMb(1024);
             cfg.setPreloadAhead(5);
             cfg.setPreloadBehind(1);
@@ -126,6 +128,7 @@ private slots:
         QCOMPARE(loaded.seekStepSeconds(), 10);
         QCOMPARE(loaded.volumeStep(), 8);
         QCOMPARE(loaded.filmstripPinned(), true);
+        QCOMPARE(loaded.fontFamily(), QStringLiteral("Adwaita Sans"));
         QCOMPARE(loaded.imageCacheMb(), 1024);
         QCOMPARE(loaded.preloadAhead(), 5);
         QCOMPARE(loaded.preloadBehind(), 1);
@@ -133,6 +136,32 @@ private slots:
         QCOMPARE(loaded.diskThumbCache(), false);
         QCOMPARE(loaded.keybind("next_file"), "Ctrl+N");
         QCOMPARE(loaded.keybind("prev_file"), "Ctrl+Left");
+
+        loaded.resetDefaults();
+        QCOMPARE(loaded.fontFamily(), QString());
+    }
+
+    void themeFontSelection() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Theme theme(dir.path() + "/omarchy-missing");
+        QVERIFY(!theme.systemFont().isEmpty());
+        QVERIFY(!theme.uiFont().isEmpty());
+        QVERIFY(!theme.monoFont().isEmpty());
+        const QStringList fonts = theme.availableFonts();
+        QVERIFY(!fonts.isEmpty());
+        QVERIFY(fonts.contains(theme.systemFont()));
+
+        QSignalSpy spy(&theme, &Theme::changed);
+        const QString custom = fonts.first();
+        theme.setFontFamily(custom);
+        QCOMPARE(theme.fontFamily(), custom);
+        QCOMPARE(theme.uiFont(), custom);
+        QVERIFY(spy.count() >= 1);
+
+        theme.setFontFamily(QString());
+        QCOMPARE(theme.fontFamily(), QString());
+        QCOMPARE(theme.uiFont(), theme.systemFont());
     }
 
     void imageDecodingAndVideoThumb() {

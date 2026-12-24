@@ -6,6 +6,7 @@
     <file>qml/RuneButton.qml</file>
     <file>qml/RuneToggle.qml</file>
     <file>qml/RuneBadge.qml</file>
+    <file>qml/RuneSelect.qml</file>
     <file>qml/TopBar.qml</file>
     <file>qml/MediaCanvas.qml</file>
     <file>qml/CropOverlay.qml</file>

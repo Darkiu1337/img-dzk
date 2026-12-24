@@ -10,6 +10,7 @@ ApplicationWindow {
     minimumHeight: 480
     visible: true
     color: theme.canvasBackground
+    font.family: theme.uiFont
     title: backend.hasFile
            ? ((editor.dirty ? "● " : "") + backend.currentFileName + " — img-dzk")
            : "img-dzk"

@@ -5,7 +5,6 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFont>
-#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
@@ -37,24 +36,8 @@ int main(int argc, char *argv[]) {
     // libmpv requires LC_NUMERIC=C before mpv_create().
     std::setlocale(LC_NUMERIC, "C");
 
-    // Apply crisp modern UI typography automatically across all QML Text items.
-    {
-        const QStringList installed = QFontDatabase::families();
-        QFont uiFont = app.font();
-        for (const char *name : {"Adwaita Sans", "Inter", "Segoe UI Variable", "Open Sans", "Noto Sans"}) {
-            const QString s = QString::fromLatin1(name);
-            if (installed.contains(s, Qt::CaseInsensitive)) {
-                uiFont.setFamily(s);
-                break;
-            }
-        }
-        uiFont.setStyleStrategy(QFont::PreferAntialias);
-        uiFont.setHintingPreference(QFont::PreferNoHinting);
-        app.setFont(uiFont);
-    }
-
     app.setApplicationName("img-dzk");
-    app.setApplicationVersion("0.2.1");
+    app.setApplicationVersion("0.3.0");
     app.setDesktopFileName("img-dzk");
     app.setWindowIcon(QIcon::fromTheme("img-dzk", QIcon(":/img-dzk.svg")));
 
@@ -89,6 +72,30 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Config config;
+    theme.setFontFamily(config.fontFamily());
+
+    auto applyAppFont = [&app, &theme] {
+        const QString family = theme.uiFont();
+        if (family.isEmpty())
+            return;
+        const QFont current = app.font();
+        if (current.family() == family
+            && current.styleStrategy() == QFont::PreferAntialias
+            && current.hintingPreference() == QFont::PreferNoHinting) {
+            return;
+        }
+        QFont uiFont = current;
+        uiFont.setFamily(family);
+        uiFont.setStyleStrategy(QFont::PreferAntialias);
+        uiFont.setHintingPreference(QFont::PreferNoHinting);
+        app.setFont(uiFont);
+    };
+    applyAppFont();
+    QObject::connect(&config, &Config::changed, &theme, [&theme, &config] {
+        theme.setFontFamily(config.fontFamily());
+    });
+    QObject::connect(&theme, &Theme::changed, &app, applyAppFont);
+
     auto *mediaProvider = new MediaImageProvider();
     auto *thumbProvider = new ThumbImageProvider();
     Backend backend(&config, mediaProvider, thumbProvider);

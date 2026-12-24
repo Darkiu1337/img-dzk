@@ -250,6 +250,7 @@ void Config::setDefaults() {
     m_defaultVolume = 100;
     m_hwdec = "auto-safe";
 
+    m_fontFamily.clear();
     m_showTopBar = true;
     m_showTabBarWhenSingle = false;
     m_showFilmstrip = true;
@@ -489,6 +490,14 @@ void Config::setHwdec(const QString &v) {
     scheduleSave();
 }
 
+void Config::setFontFamily(const QString &v) {
+    const QString clean = v.trimmed();
+    if (m_fontFamily == clean) return;
+    m_fontFamily = clean;
+    emit changed();
+    scheduleSave();
+}
+
 void Config::setShowTopBar(bool v) {
     if (m_showTopBar == v) return;
     m_showTopBar = v;
@@ -649,6 +658,7 @@ QString Config::serializeToml() const {
     out += QString("hwdec = %1\n").arg(escapeTomlString(m_hwdec));
 
     out += "\n[interface]\n";
+    out += QString("font_family = %1\n").arg(escapeTomlString(m_fontFamily));
     out += QString("show_top_bar = %1\n").arg(m_showTopBar ? "true" : "false");
     out += QString("show_tab_bar_when_single = %1\n").arg(m_showTabBarWhenSingle ? "true" : "false");
     out += QString("show_filmstrip = %1\n").arg(m_showFilmstrip ? "true" : "false");
@@ -752,7 +762,8 @@ bool Config::load() {
             else if (key == "default_volume") m_defaultVolume = std::clamp(rawVal.toInt(), 0, 130);
             else if (key == "hwdec" && !strVal.isEmpty()) m_hwdec = strVal;
         } else if (section == "interface") {
-            if (key == "show_top_bar") m_showTopBar = parseBool(rawVal, m_showTopBar);
+            if (key == "font_family") m_fontFamily = strVal.trimmed();
+            else if (key == "show_top_bar") m_showTopBar = parseBool(rawVal, m_showTopBar);
             else if (key == "show_tab_bar_when_single") m_showTabBarWhenSingle = parseBool(rawVal, m_showTabBarWhenSingle);
             else if (key == "show_filmstrip") m_showFilmstrip = parseBool(rawVal, m_showFilmstrip);
             else if (key == "filmstrip_pinned") m_filmstripPinned = parseBool(rawVal, m_filmstripPinned);

@@ -36,6 +36,7 @@ class Config : public QObject {
     Q_PROPERTY(QString hwdec READ hwdec WRITE setHwdec NOTIFY changed)
 
     // [interface]
+    Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY changed)
     Q_PROPERTY(bool showTopBar READ showTopBar WRITE setShowTopBar NOTIFY changed)
     Q_PROPERTY(bool showTabBarWhenSingle READ showTabBarWhenSingle WRITE setShowTabBarWhenSingle NOTIFY changed)
     Q_PROPERTY(bool showFilmstrip READ showFilmstrip WRITE setShowFilmstrip NOTIFY changed)
@@ -85,6 +86,7 @@ public:
     int defaultVolume() const { return m_defaultVolume; }
     QString hwdec() const { return m_hwdec; }
 
+    QString fontFamily() const { return m_fontFamily; }
     bool showTopBar() const { return m_showTopBar; }
     bool showTabBarWhenSingle() const { return m_showTabBarWhenSingle; }
     bool showFilmstrip() const { return m_showFilmstrip; }
@@ -125,6 +127,7 @@ public:
     void setDefaultVolume(int v);
     void setHwdec(const QString &v);
 
+    void setFontFamily(const QString &v);
     void setShowTopBar(bool v);
     void setShowTabBarWhenSingle(bool v);
     void setShowFilmstrip(bool v);
@@ -201,6 +204,7 @@ private:
     QString m_hwdec = "auto-safe";
 
     // [interface]
+    QString m_fontFamily;
     bool m_showTopBar = true;
     bool m_showTabBarWhenSingle = false;
     bool m_showFilmstrip = true;

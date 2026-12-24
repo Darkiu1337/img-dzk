@@ -507,6 +507,46 @@ Dialog {
 
                             Rectangle {
                                 Layout.fillWidth: true
+                                implicitHeight: fontRow.implicitHeight + 20
+                                radius: theme.panelRadius - 2
+                                color: theme.surfaceElevated
+                                border.width: 1
+                                border.color: theme.borderSubtle
+
+                                RowLayout {
+                                    id: fontRow
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 12
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Font"
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        font.family: theme.uiFont
+                                        color: theme.foreground
+                                    }
+
+                                    RuneSelect {
+                                        Layout.preferredWidth: 260
+                                        model: ["System default (" + theme.systemFont + ")"].concat(theme.availableFonts)
+                                        currentIndex: {
+                                            if (!config.fontFamily || config.fontFamily.length === 0)
+                                                return 0
+                                            const idx = theme.availableFonts.indexOf(config.fontFamily)
+                                            return idx >= 0 ? idx + 1 : 0
+                                        }
+                                        onActivated: function(idx) {
+                                            config.fontFamily = idx === 0 ? "" : theme.availableFonts[idx - 1]
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
                                 implicitHeight: uiToggleCard.implicitHeight + 16
                                 radius: theme.panelRadius - 2
                                 color: theme.surfaceElevated

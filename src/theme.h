@@ -38,8 +38,11 @@ class Theme : public QObject {
     Q_PROPERTY(int radius READ radius NOTIFY changed)
     Q_PROPERTY(int controlRadius READ controlRadius NOTIFY changed)
     Q_PROPERTY(int panelRadius READ panelRadius NOTIFY changed)
-    Q_PROPERTY(QString uiFont READ uiFont CONSTANT)
-    Q_PROPERTY(QString monoFont READ monoFont CONSTANT)
+    Q_PROPERTY(QString uiFont READ uiFont NOTIFY changed)
+    Q_PROPERTY(QString monoFont READ monoFont NOTIFY changed)
+    Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY changed)
+    Q_PROPERTY(QString systemFont READ systemFont NOTIFY changed)
+    Q_PROPERTY(QStringList availableFonts READ availableFonts NOTIFY changed)
 
 public:
     explicit Theme(const QString &currentDirectory = {}, QObject *parent = nullptr,
@@ -73,6 +76,10 @@ public:
     int panelRadius() const;
     QString uiFont() const { return m_uiFont; }
     QString monoFont() const { return m_monoFont; }
+    QString fontFamily() const { return m_fontFamily; }
+    void setFontFamily(const QString &family);
+    QString systemFont() const { return m_systemFont; }
+    QStringList availableFonts() const { return m_availableFonts; }
 
     struct Palette {
         QHash<QString, QColor> colors;
@@ -86,12 +93,17 @@ signals:
 private:
     QColor color(const QString &key) const;
     void recomputeDerivedColors();
+    bool refreshFonts();
     void reload();
     void refreshRounding();
 
     QString m_directory;
+    QString m_initialAppFont;
+    QString m_fontFamily;
+    QString m_systemFont;
     QString m_uiFont;
     QString m_monoFont;
+    QStringList m_availableFonts;
     QHash<QString, QColor> m_colors;
     bool m_light = false;
 
