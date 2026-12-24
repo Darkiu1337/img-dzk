@@ -334,17 +334,23 @@ Rectangle {
                     }
 
                     // EXIF list
-                    ListView {
+                    RowLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        clip: true
-                        spacing: 3
-                        model: (metadata.exifEntries || []).filter(e =>
-                            root.exifFilter.length === 0
-                            || e.key.toLowerCase().indexOf(root.exifFilter) >= 0
-                            || e.value.toLowerCase().indexOf(root.exifFilter) >= 0)
+                        spacing: 4
 
-                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                        ListView {
+                            id: exifList
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            spacing: 3
+                            model: (metadata.exifEntries || []).filter(e =>
+                                root.exifFilter.length === 0
+                                || e.key.toLowerCase().indexOf(root.exifFilter) >= 0
+                                || e.value.toLowerCase().indexOf(root.exifFilter) >= 0)
+
+                            ScrollBar.vertical: exifScrollBar
 
                         delegate: Rectangle {
                             required property var modelData
@@ -387,12 +393,36 @@ Rectangle {
                             }
                         }
 
-                        Text {
-                            anchors.centerIn: parent
-                            visible: parent.count === 0
-                            text: "No EXIF metadata"
-                            font.pixelSize: 12
-                            color: theme.textMuted
+                            Text {
+                                anchors.centerIn: parent
+                                visible: parent.count === 0
+                                text: "No EXIF metadata"
+                                font.pixelSize: 12
+                                color: theme.textMuted
+                            }
+                        }
+
+                        ScrollBar {
+                            id: exifScrollBar
+                            orientation: Qt.Vertical
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 6
+                            policy: ScrollBar.AlwaysOn
+                            hoverEnabled: true
+                            leftPadding: 1
+                            rightPadding: 1
+                            opacity: size < 1.0 ? 1.0 : 0.0
+                            enabled: size < 1.0
+                            contentItem: Rectangle {
+                                implicitWidth: 4
+                                radius: 2
+                                color: exifScrollBar.pressed
+                                    ? theme.accent
+                                    : (exifScrollBar.hovered ? theme.textMuted : theme.borderStrong)
+                            }
+                            background: Rectangle {
+                                color: "transparent"
+                            }
                         }
                     }
                 }

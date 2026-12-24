@@ -111,24 +111,22 @@ Rectangle {
         }
 
         // Combined folder & media file tree
-        ListView {
-            id: treeList
+        RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
-            model: folderTree
-            boundsBehavior: Flickable.StopAtBounds
-            topMargin: 4
-            bottomMargin: 4
+            spacing: 0
 
-            ScrollBar.vertical: ScrollBar {
-                policy: ScrollBar.AsNeeded
-                contentItem: Rectangle {
-                    implicitWidth: 4
-                    radius: 2
-                    color: theme.borderStrong
-                }
-            }
+            ListView {
+                id: treeList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: folderTree
+                boundsBehavior: Flickable.StopAtBounds
+                topMargin: 4
+                bottomMargin: 4
+
+                ScrollBar.vertical: treeScrollBar
 
             delegate: Rectangle {
                 id: rowItem
@@ -289,6 +287,32 @@ Rectangle {
                             radius: Math.min(4, theme.radius)
                         }
                     }
+                    }
+                }
+            }
+
+            ScrollBar {
+                id: treeScrollBar
+                orientation: Qt.Vertical
+                readonly property bool needed: treeList.contentHeight > treeList.height
+                Layout.fillHeight: true
+                Layout.preferredWidth: needed ? 10 : 0
+                visible: needed
+                policy: ScrollBar.AlwaysOn
+                hoverEnabled: true
+                topPadding: 4
+                bottomPadding: 4
+                leftPadding: 3
+                rightPadding: 3
+                contentItem: Rectangle {
+                    implicitWidth: 4
+                    radius: 2
+                    color: treeScrollBar.pressed
+                        ? theme.accent
+                        : (treeScrollBar.hovered ? theme.textMuted : theme.borderStrong)
+                }
+                background: Rectangle {
+                    color: "transparent"
                 }
             }
         }
