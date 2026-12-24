@@ -404,9 +404,11 @@ Item {
         acceptedButtons: Qt.NoButton
         hoverEnabled: false
         onWheel: function(wheel) {
+            if (wheel.angleDelta.y === 0) return
             const hasCtrl = (wheel.modifiers & Qt.ControlModifier) !== 0
             if (hasCtrl || config.wheelAction === "zoom") {
-                const factor = wheel.angleDelta.y > 0 ? config.zoomStepFactor : (1.0 / config.zoomStepFactor)
+                const steps = Math.max(-3.0, Math.min(3.0, wheel.angleDelta.y / 120.0))
+                const factor = Math.pow(config.zoomStepFactor, steps)
                 root.zoomBy(factor, wheel.x, wheel.y)
                 wheel.accepted = true
             }
@@ -473,8 +475,8 @@ Item {
 
         property real startX: 0
         property real startY: 0
-        property double startPanX: 0
-        property double startPanY: 0
+        property real lastX: 0
+        property real lastY: 0
         property bool dragged: false
 
         onContainsMouseChanged: {
@@ -488,10 +490,8 @@ Item {
 
         onPressed: function(mouse) {
             root.wakeCursor()
-            startX = mouse.x
-            startY = mouse.y
-            startPanX = root.panX
-            startPanY = root.panY
+            startX = lastX = mouse.x
+            startY = lastY = mouse.y
             dragged = false
         }
 
@@ -500,15 +500,19 @@ Item {
             if (root.isVideo)
                 root.pointerMoved()
             if (!pressed) return
-            const dx = mouse.x - startX
-            const dy = mouse.y - startY
-            if (!dragged && Math.hypot(dx, dy) > 4)
-                dragged = true
-            if (dragged) {
-                root.panX = startPanX + dx
-                root.panY = startPanY + dy
-                root.userTransformed = true
+            if (!dragged) {
+                if (Math.hypot(mouse.x - startX, mouse.y - startY) > 4) {
+                    dragged = true
+                    lastX = mouse.x
+                    lastY = mouse.y
+                }
+                return
             }
+            root.panX += (mouse.x - lastX)
+            root.panY += (mouse.y - lastY)
+            lastX = mouse.x
+            lastY = mouse.y
+            root.userTransformed = true
         }
 
         onReleased: {
@@ -538,10 +542,12 @@ Item {
 
         onWheel: function(wheel) {
             root.wakeCursor()
+            if (wheel.angleDelta.y === 0) return
+            const steps = Math.max(-3.0, Math.min(3.0, wheel.angleDelta.y / 120.0))
             const hasCtrl = (wheel.modifiers & Qt.ControlModifier) !== 0
             if (root.isVideo) {
                 if (hasCtrl) {
-                    const vFactor = wheel.angleDelta.y > 0 ? config.zoomStepFactor : (1.0 / config.zoomStepFactor)
+                    const vFactor = Math.pow(config.zoomStepFactor, steps)
                     root.zoomBy(vFactor, wheel.x, wheel.y)
                     root.videoOsd(Math.round(root.zoom * 100) + "%")
                 } else if (videoLoader.item) {
@@ -556,7 +562,7 @@ Item {
                 else if (wheel.angleDelta.y < 0) backend.nextFile()
                 return
             }
-            const factor = wheel.angleDelta.y > 0 ? config.zoomStepFactor : (1.0 / config.zoomStepFactor)
+            const factor = Math.pow(config.zoomStepFactor, steps)
             root.zoomBy(factor, wheel.x, wheel.y)
         }
     }
