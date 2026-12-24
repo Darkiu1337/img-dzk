@@ -10,6 +10,7 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QWheelEvent>
 #include <QtTest>
 #include <clocale>
 
@@ -354,6 +355,26 @@ private slots:
 
         triggerShortcut(root, "B");
         QVERIFY(!config.showFilmstrip());
+
+        // Verify Ctrl+Scroll zooms while cropMode is active.
+        auto *win = qobject_cast<QQuickWindow *>(root);
+        QVERIFY(win);
+        auto *canvas = root->findChild<QObject *>("canvas");
+        QVERIFY(canvas);
+        QTRY_VERIFY(canvas->property("mediaWidth").toInt() > 0);
+        triggerShortcut(root, "C");
+        QVERIFY(canvas->property("cropMode").toBool());
+        const double zoomBefore = canvas->property("zoom").toDouble();
+        const QPointF center(win->width() / 2.0, win->height() / 2.0);
+        QWheelEvent wheel(center, win->mapToGlobal(center), QPoint(), QPoint(0, 120),
+                          Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(win, &wheel);
+        QVERIFY2(canvas->property("zoom").toDouble() > zoomBefore,
+                 qPrintable(QString("Expected zoom > %1, got %2")
+                                .arg(zoomBefore)
+                                .arg(canvas->property("zoom").toDouble())));
+        triggerShortcut(root, "C");
+        QVERIFY(!canvas->property("cropMode").toBool());
 
         QVERIFY2(warnings.isEmpty(), qPrintable("Runtime QML warnings:\n" + warnings.join('\n')));
     }

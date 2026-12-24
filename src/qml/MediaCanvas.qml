@@ -395,9 +395,14 @@ Item {
         }
     }
 
-    // Allow wheel zoom (and Ctrl+Scroll) while cropping when interactArea is hidden
-    WheelHandler {
-        enabled: root.cropMode && backend.hasFile && !root.isVideo
+    // Capture wheel zoom (including Ctrl+Scroll) during crop mode without
+    // intercepting clicks, drags, or hover cursors meant for CropOverlay.
+    MouseArea {
+        anchors.fill: parent
+        z: 50
+        visible: root.cropMode && backend.hasFile && !root.isVideo
+        acceptedButtons: Qt.NoButton
+        hoverEnabled: false
         onWheel: function(wheel) {
             const hasCtrl = (wheel.modifiers & Qt.ControlModifier) !== 0
             if (hasCtrl || config.wheelAction === "zoom") {

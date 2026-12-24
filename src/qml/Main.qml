@@ -340,6 +340,7 @@ ApplicationWindow {
 
                 MediaCanvas {
                     id: canvas
+                    objectName: "canvas"
                     anchors.fill: parent
                     keepCursorVisible: videoHud.interacting || filmstrip.shouldShow
                                        || settingsDialog.opened || resizeDialog.opened || helpOverlay.opened
