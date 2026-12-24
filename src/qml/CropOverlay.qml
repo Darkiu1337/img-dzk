@@ -20,12 +20,25 @@ Item {
     signal applyCrop(int x, int y, int width, int height)
     signal cancelCrop()
 
+    function visibleImageRect() {
+        const z = Math.max(0.0001, zoom)
+        const vx1 = Math.max(0, viewportX / z)
+        const vy1 = Math.max(0, viewportY / z)
+        const vx2 = Math.min(imageWidth, (viewportX + viewportW) / z)
+        const vy2 = Math.min(imageHeight, (viewportY + viewportH) / z)
+        if (vx2 - vx1 < 8 || vy2 - vy1 < 8)
+            return { x: 0, y: 0, w: imageWidth, h: imageHeight }
+        return { x: vx1, y: vy1, w: vx2 - vx1, h: vy2 - vy1 }
+    }
+
     onVisibleChanged: {
         if (visible) {
-            cropX = Math.round(imageWidth * 0.1)
-            cropY = Math.round(imageHeight * 0.1)
-            cropW = Math.max(1, Math.round(imageWidth * 0.8))
-            cropH = Math.max(1, Math.round(imageHeight * 0.8))
+            const vis = visibleImageRect()
+            cropW = Math.max(8, Math.round(vis.w * 0.7))
+            cropH = Math.max(8, Math.round(vis.h * 0.7))
+            cropX = Math.round(vis.x + (vis.w - cropW) / 2)
+            cropY = Math.round(vis.y + (vis.h - cropH) / 2)
+            clampRect()
             lockedRatio = 0
         }
     }
@@ -45,16 +58,18 @@ Item {
     function setAspect(ratio) {
         lockedRatio = ratio
         if (ratio <= 0) return
-        let nw = imageWidth * 0.85
+        const vis = visibleImageRect()
+        let nw = vis.w * 0.75
         let nh = nw / ratio
-        if (nh > imageHeight * 0.85) {
-            nh = imageHeight * 0.85
+        if (nh > vis.h * 0.75) {
+            nh = vis.h * 0.75
             nw = nh * ratio
         }
         cropW = Math.max(8, Math.round(nw))
         cropH = Math.max(8, Math.round(nh))
-        cropX = Math.round((imageWidth - cropW) / 2)
-        cropY = Math.round((imageHeight - cropH) / 2)
+        cropX = Math.round(vis.x + (vis.w - cropW) / 2)
+        cropY = Math.round(vis.y + (vis.h - cropH) / 2)
+        clampRect()
     }
 
     // Dimmed exterior mask (4 rects around crop box)
@@ -80,26 +95,22 @@ Item {
         Rectangle { x: 0; y: parent.height / 3; width: parent.width; height: 1; color: "#55ffffff" }
         Rectangle { x: 0; y: parent.height * 2 / 3; width: parent.width; height: 1; color: "#55ffffff" }
 
-        // Move drag area
+        // Move drag area (zoom-invariant: tracks grab offset in image coordinates)
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.SizeAllCursor
-            property real px: 0
-            property real py: 0
-            property real ox: 0
-            property real oy: 0
+            property real grabOffsetX: 0
+            property real grabOffsetY: 0
             onPressed: function(m) {
-                px = m.x + cropBox.x
-                py = m.y + cropBox.y
-                ox = root.cropX
-                oy = root.cropY
+                const pt = mapToItem(root, m.x, m.y)
+                grabOffsetX = pt.x / root.zoom - root.cropX
+                grabOffsetY = pt.y / root.zoom - root.cropY
             }
             onPositionChanged: function(m) {
                 if (!pressed) return
-                const dx = (m.x + cropBox.x - px) / root.zoom
-                const dy = (m.y + cropBox.y - py) / root.zoom
-                root.cropX = ox + dx
-                root.cropY = oy + dy
+                const pt = mapToItem(root, m.x, m.y)
+                root.cropX = pt.x / root.zoom - grabOffsetX
+                root.cropY = pt.y / root.zoom - grabOffsetY
                 root.clampRect()
             }
         }
@@ -127,24 +138,24 @@ Item {
                     anchors.fill: parent
                     anchors.margins: -4
                     cursorShape: modelData.cur
-                    property real startGlobalX: 0
-                    property real startGlobalY: 0
+                    property real anchorImgX: 0
+                    property real anchorImgY: 0
                     property real ox: 0
                     property real oy: 0
                     property real ow: 0
                     property real oh: 0
                     onPressed: function(m) {
                         const pt = mapToItem(root, m.x, m.y)
-                        startGlobalX = pt.x
-                        startGlobalY = pt.y
+                        anchorImgX = pt.x / root.zoom
+                        anchorImgY = pt.y / root.zoom
                         ox = root.cropX; oy = root.cropY
                         ow = root.cropW; oh = root.cropH
                     }
                     onPositionChanged: function(m) {
                         if (!pressed) return
                         const pt = mapToItem(root, m.x, m.y)
-                        const dx = (pt.x - startGlobalX) / root.zoom
-                        const dy = (pt.y - startGlobalY) / root.zoom
+                        const dx = pt.x / root.zoom - anchorImgX
+                        const dy = pt.y / root.zoom - anchorImgY
                         let nx = ox, ny = oy, nw = ow, nh = oh
                         if (modelData.ax === 0) { nx = ox + dx; nw = ow - dx } else { nw = ow + dx }
                         if (modelData.ay === 0) { ny = oy + dy; nh = oh - dy } else { nh = oh + dy }
