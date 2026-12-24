@@ -242,7 +242,7 @@ Rectangle {
                                 folderTree.toggleExpand(rowItem.index)
                             }
                         } else {
-                            backend.openPath(rowItem.path)
+                            backend.openFileFromTree(rowItem.path)
                         }
                     }
                 }

@@ -354,6 +354,14 @@ void Backend::openFolderFromTree(const QString &folderPath, bool openInNewTab) {
     m_tabs.navigateActiveTabToFolder(folderPath, openInNewTab);
 }
 
+void Backend::openFileFromTree(const QString &filePath) {
+    if (filePath.isEmpty())
+        return;
+    openPath(filePath);
+    setViewTransform(1.0, 0.0, 0.0, false);
+    emit resetViewRequested();
+}
+
 void Backend::selectIndex(int index) {
     auto *tab = m_tabs.activeTab();
     if (!tab || tab->model->count() == 0)

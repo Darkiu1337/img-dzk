@@ -252,6 +252,10 @@ Item {
     // Reload video when active file changes
     Connections {
         target: backend
+        function onResetViewRequested() {
+            root.userTransformed = false
+            root.applyAutoFit()
+        }
         function onActiveFileChanged() {
             root.cropMode = false
             root.animatedPaused = false

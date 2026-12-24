@@ -91,6 +91,7 @@ public:
     Q_INVOKABLE void openPaths(const QStringList &paths);
     Q_INVOKABLE void openUrl(const QString &urlString);
     Q_INVOKABLE void openFolderFromTree(const QString &folderPath, bool openInNewTab);
+    Q_INVOKABLE void openFileFromTree(const QString &filePath);
     Q_INVOKABLE void nextFile();
     Q_INVOKABLE void prevFile();
     Q_INVOKABLE void firstFile();
@@ -131,6 +132,7 @@ signals:
     void viewStateChanged();
     void toastChanged();
     void raiseWindowRequested();
+    void resetViewRequested();
     void fileNavigated();
 
 private:
