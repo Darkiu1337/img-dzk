@@ -1,0 +1,470 @@
+import QtQuick
+import ImgDzk 1.0
+
+Item {
+    id: root
+    clip: true
+
+    property double zoom: 1.0
+    property double panX: 0.0
+    property double panY: 0.0
+    property bool userTransformed: false
+    property bool cropMode: false
+    property string lastLoadedPath: ""
+    property string lastLoadedKind: "none"
+    property bool animatedPaused: false
+
+    // Reference to lazily loaded MpvVideoItem (null until first video).
+    property var videoItem: videoLoader.item
+
+    signal toggleFullscreenRequested()
+    signal videoOsd(string text)
+    signal cropApplied(int x, int y, int width, int height)
+    signal cropCancelled()
+
+    readonly property bool isVideo: backend.currentMediaKind === "video"
+    readonly property bool isAnimated: backend.currentMediaKind === "animated" && !editor.dirty
+    readonly property bool isStatic: backend.hasFile && !isVideo && !isAnimated
+
+    readonly property int mediaWidth: {
+        if (isVideo && videoItem && videoItem.videoWidth > 0) return videoItem.videoWidth
+        if (isAnimated) return animImg.implicitWidth
+        return staticImg.sourceSize.width > 0 ? staticImg.sourceSize.width : staticImg.implicitWidth
+    }
+    readonly property int mediaHeight: {
+        if (isVideo && videoItem && videoItem.videoHeight > 0) return videoItem.videoHeight
+        if (isAnimated) return animImg.implicitHeight
+        return staticImg.sourceSize.height > 0 ? staticImg.sourceSize.height : staticImg.implicitHeight
+    }
+
+    // Subtle canvas background
+    Rectangle {
+        anchors.fill: parent
+        color: theme.canvasBackground
+    }
+
+    // Empty state when no file is loaded
+    Column {
+        anchors.centerIn: parent
+        visible: !backend.hasFile
+        spacing: 14
+
+        Rectangle {
+            width: 56
+            height: 56
+            radius: Math.min(12, theme.radius + 4)
+            color: theme.surfaceElevated
+            border.width: 1
+            border.color: theme.borderSubtle
+            anchors.horizontalCenter: parent.horizontalCenter
+
+            Text {
+                anchors.centerIn: parent
+                text: "◫"
+                font.pixelSize: 24
+                color: theme.accent
+            }
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "Drop images, videos, or a folder here"
+            font.pixelSize: 15
+            font.weight: Font.Medium
+            color: theme.foreground
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "Ctrl+O to open a file  ·  Ctrl+Shift+O for a folder  ·  ? for shortcuts"
+            font.pixelSize: 12
+            color: theme.textMuted
+        }
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 8
+
+            RuneButton {
+                text: "Open file"
+                accent: true
+                onClicked: backend.requestOpenFile()
+            }
+            RuneButton {
+                text: "Open folder"
+                onClicked: backend.requestOpenFolder()
+            }
+        }
+    }
+
+    // Compute auto-scale factor for current image/video and canvas size.
+    function computeAutoScale(w, h) {
+        if (w <= 0 || h <= 0 || root.width <= 0 || root.height <= 0)
+            return 1.0
+        const mode = config.autoScaleMode
+        const rw = root.width / w
+        const rh = root.height / h
+        if (mode === "original") return 1.0
+        if (mode === "fit_width") return rw
+        if (mode === "fit_height") return rh
+        if (mode === "fill") return Math.max(rw, rh)
+        if (mode === "shrink_only") return Math.min(1.0, Math.min(rw, rh))
+        return Math.min(rw, rh) // "fit"
+    }
+
+    function applyAutoFit() {
+        const w = root.mediaWidth
+        const h = root.mediaHeight
+        if (w <= 0 || h <= 0) return
+        root.zoom = computeAutoScale(w, h)
+        root.panX = 0
+        if (config.autoScaleMode === "fit_width" && h * root.zoom > root.height) {
+            root.panY = (h * root.zoom - root.height) / 2
+        } else {
+            root.panY = 0
+        }
+        root.userTransformed = false
+        backend.setViewTransform(root.zoom, root.panX, root.panY, false)
+    }
+
+    function setActualSize() {
+        root.zoom = 1.0
+        root.panX = 0
+        root.panY = 0
+        root.userTransformed = true
+        backend.setViewTransform(root.zoom, root.panX, root.panY, true)
+    }
+
+    function setFitWidth() {
+        const w = root.mediaWidth
+        const h = root.mediaHeight
+        if (w <= 0 || h <= 0) return
+        root.zoom = root.width / w
+        root.panX = 0
+        root.panY = (h * root.zoom > root.height) ? (h * root.zoom - root.height) / 2 : 0
+        root.userTransformed = true
+        backend.setViewTransform(root.zoom, root.panX, root.panY, true)
+    }
+
+    function zoomBy(factor, anchorX, anchorY) {
+        if (!backend.hasFile || root.mediaWidth <= 0) return
+        const oldZoom = root.zoom
+        const newZoom = Math.max(0.05, Math.min(32.0, oldZoom * factor))
+        if (Math.abs(newZoom - oldZoom) < 0.0001) return
+
+        // Zoom toward cursor position (or center if omitted).
+        const cx = (anchorX !== undefined) ? anchorX : root.width / 2
+        const cy = (anchorY !== undefined) ? anchorY : root.height / 2
+        const dx = cx - (root.width / 2 + root.panX)
+        const dy = cy - (root.height / 2 + root.panY)
+        const ratio = newZoom / oldZoom
+
+        root.panX -= dx * (ratio - 1)
+        root.panY -= dy * (ratio - 1)
+        root.zoom = newZoom
+        root.userTransformed = true
+        backend.setViewTransform(root.zoom, root.panX, root.panY, true)
+    }
+
+    function panBy(dx, dy) {
+        if (!backend.hasFile) return
+        root.panX += dx
+        root.panY += dy
+        root.userTransformed = true
+        backend.setViewTransform(root.zoom, root.panX, root.panY, true)
+    }
+
+    function syncAfterMediaLoaded() {
+        if (!backend.hasFile) return
+        const sameFile = (root.lastLoadedPath === backend.currentPath)
+        if (!sameFile) {
+            root.lastLoadedPath = backend.currentPath
+            root.lastLoadedKind = backend.currentMediaKind
+            if (config.persistZoom && backend.hasUserTransform) {
+                root.zoom = backend.zoom
+                if (config.persistPan) {
+                    root.panX = backend.panX
+                    root.panY = backend.panY
+                } else {
+                    root.panX = 0
+                    root.panY = 0
+                }
+                root.userTransformed = true
+            } else {
+                applyAutoFit()
+            }
+        } else if (!root.userTransformed) {
+            applyAutoFit()
+        }
+    }
+
+    onWidthChanged: if (backend.hasFile && !root.userTransformed) applyAutoFit()
+    onHeightChanged: if (backend.hasFile && !root.userTransformed) applyAutoFit()
+
+    // Reload video when active file changes
+    Connections {
+        target: backend
+        function onActiveFileChanged() {
+            root.cropMode = false
+            root.animatedPaused = false
+            if (backend.currentMediaKind === "video") {
+                if (videoLoader.item) {
+                    videoLoader.item.hwdec = config.hwdec
+                    videoLoader.item.loop = config.loopVideo
+                    videoLoader.item.volume = config.defaultVolume
+                    videoLoader.item.loadFile(backend.currentPath, config.autoPlay)
+                }
+                root.lastLoadedPath = backend.currentPath
+                root.zoom = 1.0
+                root.panX = 0
+                root.panY = 0
+                root.userTransformed = false
+            } else {
+                if (videoLoader.item) {
+                    videoLoader.item.unload()
+                }
+            }
+        }
+    }
+
+    // Transformed viewport container for images (checkerboard + image + crop overlay)
+    Item {
+        id: mediaStage
+        visible: backend.hasFile && !root.isVideo
+        width: Math.max(1, root.mediaWidth * root.zoom)
+        height: Math.max(1, root.mediaHeight * root.zoom)
+        x: (root.width - width) / 2 + root.panX
+        y: (root.height - height) / 2 + root.panY
+
+        // Checkerboard background for transparent PNG/WebP/SVG images
+        Canvas {
+            id: checker
+            anchors.fill: parent
+            visible: config.checkerboard && root.mediaWidth > 0 && root.mediaHeight > 0
+            onPaint: {
+                const ctx = getContext("2d")
+                const tile = 10
+                const c1 = theme.light ? "#e8e8ec" : "#1c1c20"
+                const c2 = theme.light ? "#d4d4da" : "#26262c"
+                ctx.fillStyle = c1
+                ctx.fillRect(0, 0, width, height)
+                ctx.fillStyle = c2
+                for (let py = 0; py < height; py += tile) {
+                    for (let px = ((Math.floor(py / tile) % 2) * tile); px < width; px += tile * 2) {
+                        ctx.fillRect(px, py, tile, tile)
+                    }
+                }
+            }
+            onWidthChanged: if (visible) requestPaint()
+            onHeightChanged: if (visible) requestPaint()
+            Connections {
+                target: theme
+                function onChanged() { checker.requestPaint() }
+            }
+        }
+
+        // Static Image (backed by C++ async LRU provider + native codecs)
+        Image {
+            id: staticImg
+            anchors.fill: parent
+            visible: root.isStatic
+            source: root.isStatic ? backend.currentImageUrl : ""
+            asynchronous: true
+            cache: false
+            fillMode: Image.PreserveAspectFit
+            mipmap: root.zoom < 0.99
+            smooth: root.zoom < config.pixelatedZoomThreshold
+
+            onStatusChanged: {
+                if (status === Image.Ready) {
+                    root.syncAfterMediaLoaded()
+                    backend.refreshHistogram()
+                }
+            }
+        }
+
+        // Animated GIF / WebP / APNG
+        AnimatedImage {
+            id: animImg
+            anchors.fill: parent
+            visible: root.isAnimated
+            source: root.isAnimated ? backend.currentFileUrl : ""
+            playing: root.isAnimated && !root.animatedPaused
+            fillMode: Image.PreserveAspectFit
+            smooth: root.zoom < config.pixelatedZoomThreshold
+            cache: false
+
+            onStatusChanged: {
+                if (status === AnimatedImage.Ready) {
+                    root.syncAfterMediaLoaded()
+                }
+            }
+        }
+
+        // Error state for unreadable images
+        Rectangle {
+            anchors.centerIn: parent
+            visible: root.isStatic && staticImg.status === Image.Error
+            width: 300
+            height: 76
+            radius: Math.min(6, theme.radius)
+            color: theme.surfaceElevated
+            border.width: 1
+            border.color: theme.danger
+
+            Column {
+                anchors.centerIn: parent
+                spacing: 4
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "Could not decode image"
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    color: theme.danger
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: backend.currentFileName
+                    font.pixelSize: 11
+                    color: theme.textMuted
+                    elide: Text.ElideMiddle
+                    width: 260
+                    horizontalAlignment: Text.AlignHCenter
+                }
+            }
+        }
+
+        // Interactive crop overlay aligned strictly to image coordinates
+        CropOverlay {
+            id: cropOverlay
+            anchors.fill: parent
+            visible: root.cropMode && root.isStatic && root.mediaWidth > 0
+            imageWidth: root.mediaWidth
+            imageHeight: root.mediaHeight
+            zoom: root.zoom
+            onApplyCrop: function(x, y, w, h) {
+                root.cropMode = false
+                root.cropApplied(x, y, w, h)
+            }
+            onCancelCrop: {
+                root.cropMode = false
+                root.cropCancelled()
+            }
+        }
+    }
+
+    // Lazily instantiated libmpv OpenGL video surface (only loaded after first video!)
+    Loader {
+        id: videoLoader
+        anchors.fill: parent
+        active: backend.hasLoadedVideo
+        visible: root.isVideo
+        sourceComponent: MpvVideoItem {
+            id: mpvItem
+            hwdec: config.hwdec
+            loop: config.loopVideo
+            volume: config.defaultVolume
+            Component.onCompleted: {
+                if (backend.currentMediaKind === "video" && backend.currentPath.length > 0) {
+                    loadFile(backend.currentPath, config.autoPlay)
+                }
+            }
+        }
+    }
+
+    // Video error pill
+    Rectangle {
+        anchors.centerIn: parent
+        visible: root.isVideo && videoLoader.item && videoLoader.item.errorString.length > 0
+        width: errText.implicitWidth + 32
+        height: 44
+        radius: Math.min(6, theme.radius)
+        color: theme.surfaceElevated
+        border.width: 1
+        border.color: theme.danger
+
+        Text {
+            id: errText
+            anchors.centerIn: parent
+            text: videoLoader.item ? videoLoader.item.errorString : ""
+            font.pixelSize: 12
+            color: theme.danger
+        }
+    }
+
+    // Mouse pan / wheel zoom / double-click handler
+    MouseArea {
+        id: interactArea
+        anchors.fill: parent
+        visible: backend.hasFile && !root.cropMode
+        acceptedButtons: Qt.LeftButton
+        hoverEnabled: true
+        cursorShape: pressed ? Qt.ClosedHandCursor : (root.isVideo ? Qt.ArrowCursor : Qt.OpenHandCursor)
+
+        property real startX: 0
+        property real startY: 0
+        property double startPanX: 0
+        property double startPanY: 0
+        property bool dragged: false
+
+        onPressed: function(mouse) {
+            startX = mouse.x
+            startY = mouse.y
+            startPanX = root.panX
+            startPanY = root.panY
+            dragged = false
+        }
+
+        onPositionChanged: function(mouse) {
+            if (!pressed || root.isVideo) return
+            const dx = mouse.x - startX
+            const dy = mouse.y - startY
+            if (Math.abs(dx) > 2 || Math.abs(dy) > 2)
+                dragged = true
+            root.panX = startPanX + dx
+            root.panY = startPanY + dy
+            root.userTransformed = true
+        }
+
+        onReleased: {
+            if (dragged) {
+                backend.setViewTransform(root.zoom, root.panX, root.panY, true)
+            } else if (root.isVideo && videoLoader.item) {
+                videoLoader.item.togglePause()
+                root.videoOsd(videoLoader.item.paused ? "Paused" : "Playing")
+            } else if (root.isAnimated) {
+                root.animatedPaused = !root.animatedPaused
+                root.videoOsd(root.animatedPaused ? "Paused" : "Playing")
+            }
+        }
+
+        onDoubleClicked: {
+            if (root.isVideo) {
+                root.toggleFullscreenRequested()
+            } else {
+                const fit = root.computeAutoScale(root.mediaWidth, root.mediaHeight)
+                if (Math.abs(root.zoom - fit) < 0.05) {
+                    root.setActualSize()
+                } else {
+                    root.applyAutoFit()
+                }
+            }
+        }
+
+        onWheel: function(wheel) {
+            if (root.isVideo) {
+                if (videoLoader.item) {
+                    const delta = wheel.angleDelta.y > 0 ? config.volumeStep : -config.volumeStep
+                    videoLoader.item.adjustVolume(delta)
+                    root.videoOsd("Volume " + Math.round(videoLoader.item.volume) + "%")
+                }
+                return
+            }
+            if (config.wheelAction === "navigate") {
+                if (wheel.angleDelta.y > 0) backend.prevFile()
+                else if (wheel.angleDelta.y < 0) backend.nextFile()
+                return
+            }
+            const factor = wheel.angleDelta.y > 0 ? config.zoomStepFactor : (1.0 / config.zoomStepFactor)
+            root.zoomBy(factor, wheel.x, wheel.y)
+        }
+    }
+}

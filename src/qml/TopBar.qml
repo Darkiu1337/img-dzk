@@ -1,0 +1,459 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Rectangle {
+    id: root
+    property double currentZoom: 1.0
+    property bool cropActive: false
+    signal openFileClicked()
+    signal toggleTreeClicked()
+    signal toggleInfoClicked()
+    signal toggleFilmstripClicked()
+    signal toggleCropClicked()
+    signal toggleSettingsClicked()
+    signal toggleHelpClicked()
+    signal zoomResetFit()
+    signal zoomActual()
+    signal zoomFitWidth()
+    signal cycleAutoScale()
+    signal resizeClicked()
+
+    readonly property bool showTabs: tabsModel.count > 1 || (tabsModel.count === 1 && config.showTabBarWhenSingle)
+    implicitHeight: (showTabs ? 30 : 0) + 40
+    color: theme.surface
+    z: 20
+
+    // Bottom 1px hairline border.
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 1
+        color: theme.borderSubtle
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        // Smart folder tab bar (only shown when > 1 folder tab is open, or configured).
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 30
+            visible: root.showTabs
+            color: theme.canvasBackground
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: theme.borderSubtle
+            }
+
+            ListView {
+                anchors.fill: parent
+                orientation: ListView.Horizontal
+                clip: true
+                model: tabsModel
+                boundsBehavior: Flickable.StopAtBounds
+
+                delegate: Rectangle {
+                    id: tabItem
+                    required property int index
+                    required property string folderName
+                    required property string folderPath
+                    required property int fileCount
+                    required property bool isActive
+
+                    height: 30
+                    width: Math.min(220, Math.max(104, tabRow.implicitWidth + 24))
+                    color: isActive ? theme.surface : (tabMouse.containsMouse ? theme.surfaceHover : "transparent")
+
+                    // Right divider
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: 1
+                        color: theme.borderSubtle
+                    }
+
+                    // Active bottom accent indicator
+                    Rectangle {
+                        visible: tabItem.isActive
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 2
+                        color: theme.accent
+                    }
+
+                    Row {
+                        id: tabRow
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: 10
+                        spacing: 6
+
+                        Text {
+                            text: tabItem.folderName
+                            font.pixelSize: 11
+                            font.weight: tabItem.isActive ? Font.DemiBold : Font.Normal
+                            color: tabItem.isActive ? theme.foreground : theme.textSecondary
+                            elide: Text.ElideRight
+                            width: Math.min(implicitWidth, 140)
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            text: tabItem.fileCount
+                            font.pixelSize: 10
+                            font.family: "monospace"
+                            color: theme.textMuted
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    MouseArea {
+                        id: tabMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: function(mouse) {
+                            if (mouse.button === Qt.MiddleButton) {
+                                tabsModel.closeTab(tabItem.index)
+                            } else {
+                                tabsModel.setActiveTabIndex(tabItem.index)
+                            }
+                        }
+                    }
+
+                    // Close tab button
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 5
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 16
+                        height: 16
+                        radius: Math.min(3, theme.radius)
+                        visible: tabMouse.containsMouse || tabItem.isActive
+                        color: closeMouse.containsMouse ? theme.surfaceHover : "transparent"
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "×"
+                            font.pixelSize: 13
+                            color: closeMouse.containsMouse ? theme.foreground : theme.textMuted
+                        }
+                        MouseArea {
+                            id: closeMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: tabsModel.closeTab(tabItem.index)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Main compact toolbar row (40px).
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 40
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                spacing: 6
+
+                // Left controls: Tree, Open, File info & index
+                RuneButton {
+                    text: "◧"
+                    fontSize: 15
+                    ghost: !config.showFolderTree
+                    active: config.showFolderTree
+                    tooltip: "Folder tree (" + config.keybind("toggle_tree") + ")"
+                    implicitWidth: 28
+                    onClicked: root.toggleTreeClicked()
+                }
+
+                RuneButton {
+                    text: "Open"
+                    ghost: true
+                    tooltip: "Open file (" + config.keybind("open_file") + ")"
+                    onClicked: root.openFileClicked()
+                }
+
+                Rectangle {
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 16
+                    color: theme.borderSubtle
+                }
+
+                // Active file title + counter pill
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 80
+                    spacing: 8
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: backend.hasFile
+                              ? (editor.dirty ? "● " : "") + backend.currentFileName
+                              : "img-dzk"
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        color: backend.hasFile ? theme.foreground : theme.textMuted
+                        elide: Text.ElideMiddle
+                    }
+
+                    RuneBadge {
+                        visible: backend.hasFile && backend.totalCount > 0
+                        text: (backend.currentIndex + 1) + " / " + backend.totalCount
+                    }
+
+                    // Sort chip
+                    RuneButton {
+                        visible: backend.hasFile
+                        compact: true
+                        ghost: true
+                        monospace: true
+                        text: {
+                            const names = { name: "Name", modified: "Date", created: "Created", size: "Size", type: "Type" }
+                            return (names[config.sortMode] || "Name") + (config.sortAscending ? " ↑" : " ↓")
+                        }
+                        tooltip: "Sort order (click to menu)"
+                        onClicked: sortMenu.open()
+
+                        Menu {
+                            id: sortMenu
+                            y: parent.height + 4
+                            background: Rectangle {
+                                color: theme.surfaceElevated
+                                border.width: 1
+                                border.color: theme.borderStrong
+                                radius: Math.min(6, theme.radius)
+                            }
+                            Repeater {
+                                model: [
+                                    { key: "name", label: "Name (Natural)" },
+                                    { key: "modified", label: "Date Modified" },
+                                    { key: "created", label: "Date Created" },
+                                    { key: "size", label: "File Size" },
+                                    { key: "type", label: "File Type" }
+                                ]
+                                delegate: MenuItem {
+                                    id: sortMi
+                                    required property var modelData
+                                    text: (config.sortMode === modelData.key ? "●  " : "    ") + modelData.label
+                                    contentItem: Text {
+                                        text: sortMi.text
+                                        font.pixelSize: 12
+                                        color: config.sortMode === sortMi.modelData.key ? theme.accent : theme.foreground
+                                    }
+                                    background: Rectangle {
+                                        color: sortMi.highlighted ? theme.surfaceHover : "transparent"
+                                        radius: Math.min(4, theme.radius)
+                                    }
+                                    onTriggered: {
+                                        if (config.sortMode === sortMi.modelData.key)
+                                            config.sortAscending = !config.sortAscending
+                                        else
+                                            config.sortMode = sortMi.modelData.key
+                                    }
+                                }
+                            }
+                            MenuSeparator {
+                                contentItem: Rectangle { implicitHeight: 1; color: theme.borderSubtle }
+                            }
+                            MenuItem {
+                                id: orderMi
+                                text: config.sortAscending ? "Order: Ascending ↑" : "Order: Descending ↓"
+                                contentItem: Text {
+                                    text: orderMi.text
+                                    font.pixelSize: 12
+                                    color: theme.textSecondary
+                                }
+                                background: Rectangle {
+                                    color: orderMi.highlighted ? theme.surfaceHover : "transparent"
+                                    radius: Math.min(4, theme.radius)
+                                }
+                                onTriggered: config.sortAscending = !config.sortAscending
+                            }
+                        }
+                    }
+                }
+
+                // Edit actions (images only)
+                RowLayout {
+                    visible: backend.hasFile && backend.currentMediaKind !== "video"
+                    spacing: 4
+
+                    RuneButton {
+                        visible: editor.dirty
+                        compact: true
+                        accent: true
+                        text: "Save"
+                        tooltip: "Save changes (" + config.keybind("save") + ")"
+                        onClicked: backend.saveEdit()
+                    }
+                    RuneButton {
+                        visible: editor.dirty
+                        compact: true
+                        ghost: true
+                        text: "Undo"
+                        enabled: editor.canUndo
+                        tooltip: "Undo (" + config.keybind("undo") + ")"
+                        onClicked: backend.undoEdit()
+                    }
+                    RuneButton {
+                        visible: editor.dirty
+                        compact: true
+                        ghost: true
+                        text: "Discard"
+                        tooltip: "Discard unsaved edits"
+                        onClicked: backend.discardEdit()
+                    }
+                    RuneButton {
+                        visible: backend.currentMediaKind === "image"
+                        text: "Crop"
+                        compact: true
+                        ghost: !root.cropActive
+                        active: root.cropActive
+                        tooltip: "Crop image (" + config.keybind("crop") + ")"
+                        onClicked: root.toggleCropClicked()
+                    }
+                    RuneButton {
+                        visible: backend.currentMediaKind === "image"
+                        text: "↻"
+                        fontSize: 14
+                        compact: true
+                        ghost: true
+                        implicitWidth: 26
+                        tooltip: "Rotate 90° CW (" + config.keybind("rotate_cw") + ")"
+                        onClicked: backend.rotateCW()
+                    }
+                    RuneButton {
+                        visible: backend.currentMediaKind === "image"
+                        text: "⇄"
+                        fontSize: 14
+                        compact: true
+                        ghost: true
+                        implicitWidth: 26
+                        tooltip: "Flip horizontal (" + config.keybind("flip_h") + ")"
+                        onClicked: backend.flipH()
+                    }
+                }
+
+                Rectangle {
+                    visible: backend.hasFile
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 16
+                    color: theme.borderSubtle
+                }
+
+                // Zoom % readout + Auto-scale menu
+                RuneButton {
+                    visible: backend.hasFile
+                    compact: true
+                    monospace: true
+                    text: Math.round(root.currentZoom * 100) + "%"
+                    tooltip: "Zoom & auto-scale mode"
+                    onClicked: zoomMenu.open()
+
+                    Menu {
+                        id: zoomMenu
+                        y: parent.height + 4
+                        background: Rectangle {
+                            color: theme.surfaceElevated
+                            border.width: 1
+                            border.color: theme.borderStrong
+                            radius: Math.min(6, theme.radius)
+                        }
+                        Repeater {
+                            model: [
+                                { key: "fit", label: "Fit to window" },
+                                { key: "fit_width", label: "Fit to width (comics)" },
+                                { key: "fit_height", label: "Fit to height" },
+                                { key: "fill", label: "Fill window" },
+                                { key: "original", label: "Original size (100%)" },
+                                { key: "shrink_only", label: "Shrink only" }
+                            ]
+                            delegate: MenuItem {
+                                id: scaleMi
+                                required property var modelData
+                                text: (config.autoScaleMode === modelData.key ? "●  " : "    ") + modelData.label
+                                contentItem: Text {
+                                    text: scaleMi.text
+                                    font.pixelSize: 12
+                                    color: config.autoScaleMode === scaleMi.modelData.key ? theme.accent : theme.foreground
+                                }
+                                background: Rectangle {
+                                    color: scaleMi.highlighted ? theme.surfaceHover : "transparent"
+                                    radius: Math.min(4, theme.radius)
+                                }
+                                onTriggered: {
+                                    config.autoScaleMode = scaleMi.modelData.key
+                                    root.zoomResetFit()
+                                }
+                            }
+                        }
+                        MenuSeparator {
+                            contentItem: Rectangle { implicitHeight: 1; color: theme.borderSubtle }
+                        }
+                        MenuItem {
+                            id: resetMi
+                            text: "Reset to 100%  (1)"
+                            contentItem: Text { text: resetMi.text; font.pixelSize: 12; color: theme.textSecondary }
+                            background: Rectangle { color: resetMi.highlighted ? theme.surfaceHover : "transparent"; radius: Math.min(4, theme.radius) }
+                            onTriggered: root.zoomActual()
+                        }
+                    }
+                }
+
+                // Zoom Persistence toggle (Lock)
+                RuneButton {
+                    visible: backend.hasFile
+                    compact: true
+                    ghost: !config.persistZoom
+                    active: config.persistZoom
+                    text: config.persistZoom ? "Lock" : "Auto"
+                    tooltip: "Persist zoom & pan across files (" + config.keybind("toggle_persist_zoom") + ")"
+                    onClicked: config.persistZoom = !config.persistZoom
+                }
+
+                // Right panel toggles: Filmstrip, Info, Settings
+                RuneButton {
+                    text: "⬓"
+                    fontSize: 15
+                    ghost: !config.showFilmstrip
+                    active: config.showFilmstrip
+                    implicitWidth: 28
+                    tooltip: "Toggle filmstrip (" + config.keybind("toggle_filmstrip") + ")"
+                    onClicked: root.toggleFilmstripClicked()
+                }
+                RuneButton {
+                    text: "◨"
+                    fontSize: 15
+                    ghost: !config.showInfoSidebar
+                    active: config.showInfoSidebar
+                    implicitWidth: 28
+                    tooltip: "Info sidebar (" + config.keybind("toggle_info") + ")"
+                    onClicked: root.toggleInfoClicked()
+                }
+                RuneButton {
+                    text: "⚙"
+                    fontSize: 14
+                    ghost: true
+                    implicitWidth: 28
+                    tooltip: "Settings (" + config.keybind("settings") + ")"
+                    onClicked: root.toggleSettingsClicked()
+                }
+            }
+        }
+    }
+}

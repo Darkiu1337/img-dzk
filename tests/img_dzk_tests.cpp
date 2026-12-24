@@ -1,0 +1,351 @@
+#include <QDir>
+#include <QFile>
+#include <QImage>
+#include <QKeySequence>
+#include <QProcess>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <clocale>
+
+#include <exiv2/exiv2.hpp>
+
+#include "backend.h"
+#include "config.h"
+#include "imagedecoder.h"
+#include "imageeditor.h"
+#include "imageprovider.h"
+#include "mediaformats.h"
+#include "metadataextractor.h"
+#include "mpvvideoitem.h"
+#include "tabmanager.h"
+#include "theme.h"
+
+namespace {
+
+bool writeTestPng(const QString &path, int w, int h, const QColor &fill,
+                  const QMap<QString, QString> &textMeta = {}) {
+    QImage img(w, h, QImage::Format_RGBA8888);
+    img.fill(fill);
+    for (auto it = textMeta.constBegin(); it != textMeta.constEnd(); ++it) {
+        img.setText(it.key(), it.value());
+    }
+    return img.save(path, "PNG");
+}
+
+void triggerShortcut(QObject *root, const QString &seqText) {
+    const QKeySequence target(seqText);
+    for (QObject *obj : root->findChildren<QObject *>()) {
+        if (qstrcmp(obj->metaObject()->className(), "QQuickShortcut") == 0
+            && obj->property("enabled").toBool()
+            && QKeySequence(obj->property("sequence").toString()) == target) {
+            QMetaObject::invokeMethod(obj, "activated");
+            return;
+        }
+    }
+    QFAIL(qPrintable("Shortcut not found or disabled: " + seqText));
+}
+
+} // namespace
+
+class ImgDzkTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase() {
+        std::setlocale(LC_NUMERIC, "C");
+    }
+
+    void naturalSortingAndFormats() {
+        QList<MediaEntry> entries;
+        for (const char *rawName : {"page10.png", "page2.png", "page1.png", "Cover.jpg"}) {
+            const QString name = QString::fromLatin1(rawName);
+            MediaEntry e;
+            e.fileName = name;
+            e.path = "/tmp/" + name;
+            e.suffix = QFileInfo(name).suffix().toLower();
+            entries.append(e);
+        }
+        MediaFormats::sortEntries(entries, "name", true);
+        QCOMPARE(entries[0].fileName, "Cover.jpg");
+        QCOMPARE(entries[1].fileName, "page1.png");
+        QCOMPARE(entries[2].fileName, "page2.png");
+        QCOMPARE(entries[3].fileName, "page10.png");
+
+        QVERIFY(MediaFormats::isSupportedExtension("webp"));
+        QVERIFY(MediaFormats::isSupportedExtension("avif"));
+        QVERIFY(MediaFormats::isSupportedExtension("jxl"));
+        QVERIFY(MediaFormats::isSupportedExtension("heic"));
+        QVERIFY(MediaFormats::isSupportedExtension("dng"));
+        QVERIFY(MediaFormats::isSupportedExtension("mkv"));
+        QVERIFY(MediaFormats::isSupportedExtension("mp4"));
+        QVERIFY(!MediaFormats::isSupportedExtension("txt"));
+        QCOMPARE(MediaFormats::formatAspectRatio(1920, 1080), "16:9");
+        QCOMPARE(MediaFormats::formatDuration(125.0), "2:05");
+    }
+
+    void configRoundTripAndKeybinds() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString cfgPath = dir.path() + "/config.toml";
+
+        {
+            Config cfg(cfgPath);
+            cfg.setAutoScaleMode("fit_width");
+            cfg.setPersistZoom(false);
+            cfg.setPersistPan(false);
+            cfg.setSeekStepSeconds(10);
+            cfg.setVolumeStep(8);
+            cfg.setFilmstripPinned(true);
+            cfg.setKeybind("next_file", "Ctrl+N");
+            QVERIFY(cfg.save());
+        }
+
+        Config loaded(cfgPath);
+        QCOMPARE(loaded.autoScaleMode(), "fit_width");
+        QCOMPARE(loaded.persistZoom(), false);
+        QCOMPARE(loaded.persistPan(), false);
+        QCOMPARE(loaded.seekStepSeconds(), 10);
+        QCOMPARE(loaded.volumeStep(), 8);
+        QCOMPARE(loaded.filmstripPinned(), true);
+        QCOMPARE(loaded.keybind("next_file"), "Ctrl+N");
+        QCOMPARE(loaded.keybind("prev_file"), "Ctrl+Left");
+    }
+
+    void imageDecodingAndVideoThumb() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        const QString pngPath = dir.path() + "/sample.png";
+        const QString jpgPath = dir.path() + "/sample.jpg";
+        const QString webpPath = dir.path() + "/sample.webp";
+        const QString svgPath = dir.path() + "/sample.svg";
+        QVERIFY(writeTestPng(pngPath, 160, 100, QColor(40, 120, 220)));
+
+        QImage base(160, 100, QImage::Format_RGBA8888);
+        base.fill(QColor(200, 90, 60));
+        QVERIFY(base.save(jpgPath, "JPEG", 90));
+        QVERIFY(base.save(webpPath, "WEBP", 90));
+
+        QFile svgFile(svgPath);
+        QVERIFY(svgFile.open(QIODevice::WriteOnly));
+        svgFile.write("<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'>"
+                      "<rect width='64' height='64' fill='#ff0066'/></svg>");
+        svgFile.close();
+
+        for (const QString &p : {pngPath, jpgPath, webpPath, svgPath}) {
+            const DecodedImage dec = ImageDecoder::decode(p, true);
+            QVERIFY2(!dec.image.isNull(), qPrintable("Failed to decode " + p + ": " + dec.error));
+            QVERIFY(dec.image.width() > 0 && dec.image.height() > 0);
+        }
+
+        // Video thumbnail via libav if ffmpeg is available
+        const QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
+        if (!ffmpeg.isEmpty()) {
+            const QString mp4Path = dir.path() + "/clip.mp4";
+            QProcess proc;
+            proc.start(ffmpeg, {"-y", "-f", "lavfi", "-i", "color=c=blue:s=160x120:d=1",
+                                "-c:v", "libx264", "-pix_fmt", "yuv420p", mp4Path});
+            QVERIFY(proc.waitForFinished(10000));
+            QCOMPARE(proc.exitCode(), 0);
+            const VideoThumbResult vt = ImageDecoder::decodeVideoThumbnail(mp4Path, QSize(120, 90));
+            QVERIFY2(!vt.image.isNull(), qPrintable(vt.error));
+            QVERIFY(vt.durationSeconds > 0.5);
+        }
+    }
+
+    void metadataExifPngChunksAndHistogram() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        const QString pngPath = dir.path() + "/meta.png";
+        QMap<QString, QString> text;
+        text.insert("Software", "img-dzk-test");
+        text.insert("Description", "A crisp test frame");
+        QVERIFY(writeTestPng(pngPath, 128, 96, QColor(80, 160, 200), text));
+
+        QImage img(pngPath);
+        const auto pngSnap = MetadataExtractor::extractSync(pngPath, img, true);
+        QCOMPARE(pngSnap.overview.value("dimensions").toString(), "128 × 96");
+        QCOMPARE(pngSnap.overview.value("aspectRatio").toString(), "4:3");
+        QCOMPARE(pngSnap.histR.size(), 256);
+        QCOMPARE(pngSnap.histL.size(), 256);
+        bool foundSoftware = false;
+        for (const auto &v : pngSnap.textChunks) {
+            const QVariantMap m = v.toMap();
+            if (m.value("key").toString() == "Software" && m.value("value").toString() == "img-dzk-test")
+                foundSoftware = true;
+        }
+        QVERIFY(foundSoftware);
+
+        // Write EXIF tags with exiv2 into a JPEG and verify extraction
+        const QString jpgPath = dir.path() + "/exif.jpg";
+        QVERIFY(img.save(jpgPath, "JPEG", 92));
+        auto exImg = Exiv2::ImageFactory::open(jpgPath.toStdString());
+        exImg->readMetadata();
+        exImg->exifData()["Exif.Image.Make"] = "TestCam";
+        exImg->exifData()["Exif.Image.Model"] = "Model X";
+        exImg->exifData()["Exif.Photo.ISOSpeedRatings"] = uint16_t(400);
+        exImg->exifData()["Exif.Photo.FNumber"] = Exiv2::URational(28, 10);
+        exImg->writeMetadata();
+
+        const auto jpgSnap = MetadataExtractor::extractSync(jpgPath, img, true);
+        QCOMPARE(jpgSnap.cameraSummary.value("make").toString(), "TestCam");
+        QCOMPARE(jpgSnap.cameraSummary.value("model").toString(), "Model X");
+        QCOMPARE(jpgSnap.cameraSummary.value("iso").toString(), "400");
+        QCOMPARE(jpgSnap.cameraSummary.value("aperture").toString(), "f/2.8");
+    }
+
+    void imageEditorWorkflow() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.path() + "/edit.png";
+        QVERIFY(writeTestPng(path, 200, 100, QColor(10, 200, 100)));
+
+        ImageEditor editor;
+        editor.setActiveFile(path);
+
+        QVERIFY(editor.crop(10, 10, 80, 50));
+        QVERIFY(editor.dirty());
+        QCOMPARE(editor.imageWidth(), 80);
+        QCOMPARE(editor.imageHeight(), 50);
+
+        QVERIFY(editor.rotateCW());
+        QCOMPARE(editor.imageWidth(), 50);
+        QCOMPARE(editor.imageHeight(), 80);
+
+        QVERIFY(editor.flipHorizontal());
+        QVERIFY(editor.resize(100, 160));
+        QCOMPARE(editor.imageWidth(), 100);
+        QCOMPARE(editor.imageHeight(), 160);
+
+        QVERIFY(editor.undo());
+        QCOMPARE(editor.imageWidth(), 50);
+        QCOMPARE(editor.imageHeight(), 80);
+
+        QVERIFY(editor.redo());
+        QCOMPARE(editor.imageWidth(), 100);
+        QCOMPARE(editor.imageHeight(), 160);
+
+        const QString savedPath = dir.path() + "/edit_out.png";
+        QVERIFY(editor.save(savedPath));
+        QVERIFY(!editor.dirty());
+        QImage reloaded(savedPath);
+        QCOMPARE(reloaded.size(), QSize(100, 160));
+    }
+
+    void smartTabsAndZoomPersistence() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString folderA = dir.path() + "/folderA";
+        const QString folderB = dir.path() + "/folderB";
+        QDir().mkpath(folderA);
+        QDir().mkpath(folderB);
+        const QString a1 = folderA + "/01.png";
+        const QString a2 = folderA + "/02.png";
+        const QString b1 = folderB + "/01.png";
+        QVERIFY(writeTestPng(a1, 100, 100, Qt::red));
+        QVERIFY(writeTestPng(a2, 100, 100, Qt::green));
+        QVERIFY(writeTestPng(b1, 100, 100, Qt::blue));
+
+        TabManager tabs;
+        auto r1 = tabs.openPath(a1);
+        QCOMPARE(tabs.count(), 1);
+        QCOMPARE(r1.first, 0);
+        QCOMPARE(r1.second, 0);
+
+        // Save user zoom/pan on tab 0
+        tabs.activeTab()->zoom = 2.5;
+        tabs.activeTab()->panX = 42.0;
+        tabs.activeTab()->panY = -18.0;
+        tabs.activeTab()->hasUserTransform = true;
+
+        // Opening another file from same folder reuses tab 0 and keeps zoom/pan
+        auto r2 = tabs.openPath(a2);
+        QCOMPARE(tabs.count(), 1);
+        QCOMPARE(r2.first, 0);
+        QCOMPARE(r2.second, 1);
+        QCOMPARE(tabs.activeTab()->zoom, 2.5);
+        QCOMPARE(tabs.activeTab()->panX, 42.0);
+
+        // Opening a file from a different folder opens tab 1
+        auto r3 = tabs.openPath(b1);
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(r3.first, 1);
+        QCOMPARE(tabs.activeTabIndex(), 1);
+
+        // Switching back to a1 jumps to tab 0
+        auto r4 = tabs.openPath(a1);
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(r4.first, 0);
+        QCOMPARE(r4.second, 0);
+    }
+
+    void qmlLoadsCleanlyAndShortcutsWork() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString img1 = dir.path() + "/1.png";
+        const QString img2 = dir.path() + "/2.png";
+        QVERIFY(writeTestPng(img1, 320, 200, Qt::darkCyan));
+        QVERIFY(writeTestPng(img2, 320, 200, Qt::darkMagenta));
+
+        QQuickStyle::setStyle("Basic");
+        qmlRegisterType<MpvVideoItem>("ImgDzk", 1, 0, "MpvVideoItem");
+
+        Theme theme(dir.path() + "/omarchy-missing");
+        Config config(dir.path() + "/config.toml");
+        auto *mediaProvider = new MediaImageProvider();
+        auto *thumbProvider = new ThumbImageProvider();
+        Backend backend(&config, mediaProvider);
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, &engine, [&](const QList<QQmlError> &errs) {
+            for (const auto &e : errs)
+                warnings.append(e.toString());
+        });
+
+        engine.addImageProvider("media", mediaProvider);
+        engine.addImageProvider("thumb", thumbProvider);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("config", &config);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("tabsModel", backend.tabs());
+        engine.rootContext()->setContextProperty("folderTree", backend.folderTree());
+        engine.rootContext()->setContextProperty("metadata", backend.metadata());
+        engine.rootContext()->setContextProperty("editor", backend.editor());
+
+        engine.load(QUrl("qrc:/qml/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        QVERIFY2(warnings.isEmpty(), qPrintable("QML warnings:\n" + warnings.join('\n')));
+
+        QObject *root = engine.rootObjects().constFirst();
+        backend.openPath(img1);
+        QCOMPARE(backend.currentFileName(), "1.png");
+
+        triggerShortcut(root, "Ctrl+Right");
+        QCOMPARE(backend.currentFileName(), "2.png");
+
+        triggerShortcut(root, "I");
+        QVERIFY(config.showInfoSidebar());
+
+        triggerShortcut(root, "T");
+        QVERIFY(config.showFolderTree());
+
+        triggerShortcut(root, "Z");
+        QVERIFY(!config.persistZoom());
+
+        triggerShortcut(root, "B");
+        QVERIFY(!config.showFilmstrip());
+
+        QVERIFY2(warnings.isEmpty(), qPrintable("Runtime QML warnings:\n" + warnings.join('\n')));
+    }
+};
+
+QTEST_MAIN(ImgDzkTests)
+#include "img_dzk_tests.moc"

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=img-dzk
+GenericName=Image and Video Viewer
+Comment=Fast native Wayland image and video viewer
+Exec=img-dzk %F
+Icon=img-dzk
+Terminal=false
+Categories=Graphics;Viewer;AudioVideo;
+StartupNotify=true
+MimeType=image/png;image/jpeg;image/webp;image/gif;image/avif;image/heif;image/heic;image/jxl;image/bmp;image/tiff;image/svg+xml;image/x-tga;image/x-icon;image/x-adobe-dng;image/x-canon-cr2;image/x-nikon-nef;image/x-sony-arw;video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/ogg;video/mp2t;

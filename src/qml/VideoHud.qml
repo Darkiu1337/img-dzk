@@ -1,0 +1,195 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// Sleek floating bottom playback bar for libmpv videos.
+Rectangle {
+    id: root
+    property var player: null
+    property bool hovered: hudHover.hovered
+
+    implicitHeight: 58
+    radius: Math.min(8, theme.radius + 2)
+    color: Qt.rgba(theme.surfaceElevated.r, theme.surfaceElevated.g, theme.surfaceElevated.b, 0.92)
+    border.width: 1
+    border.color: theme.borderStrong
+
+    function formatTime(sec) {
+        if (!sec || sec < 0 || !isFinite(sec)) return "0:00"
+        const s = Math.floor(sec)
+        const h = Math.floor(s / 3600)
+        const m = Math.floor((s % 3600) / 60)
+        const r = s % 60
+        const mm = h > 0 && m < 10 ? "0" + m : "" + m
+        const rr = r < 10 ? "0" + r : "" + r
+        return h > 0 ? (h + ":" + mm + ":" + rr) : (mm + ":" + rr)
+    }
+
+    HoverHandler { id: hudHover }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        anchors.topMargin: 6
+        anchors.bottomMargin: 6
+        spacing: 2
+
+        // Seek bar
+        Slider {
+            id: seekBar
+            Layout.fillWidth: true
+            Layout.preferredHeight: 16
+            from: 0
+            to: root.player && root.player.duration > 0 ? root.player.duration : 1
+            value: pressed ? value : (root.player ? root.player.position : 0)
+            onMoved: if (root.player) root.player.seekAbsolute(value)
+
+            background: Rectangle {
+                x: seekBar.leftPadding
+                y: seekBar.topPadding + seekBar.availableHeight / 2 - 2
+                width: seekBar.availableWidth
+                height: 4
+                radius: 2
+                color: theme.surfaceHover
+
+                Rectangle {
+                    width: seekBar.visualPosition * parent.width
+                    height: parent.height
+                    radius: 2
+                    color: theme.accent
+                }
+            }
+            handle: Rectangle {
+                x: seekBar.leftPadding + seekBar.visualPosition * (seekBar.availableWidth - width)
+                y: seekBar.topPadding + seekBar.availableHeight / 2 - height / 2
+                width: seekBar.hovered || seekBar.pressed ? 12 : 8
+                height: width
+                radius: width / 2
+                color: theme.accent
+                Behavior on width { NumberAnimation { duration: 100 } }
+            }
+        }
+
+        // Transport controls row
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+
+            RuneButton {
+                compact: true
+                ghost: true
+                implicitWidth: 28
+                text: root.player && !root.player.paused ? "❚❚" : "▶"
+                tooltip: "Play / pause (Space)"
+                onClicked: if (root.player) root.player.togglePause()
+            }
+
+            RuneButton {
+                compact: true
+                ghost: true
+                implicitWidth: 24
+                text: "‹"
+                tooltip: "Previous frame (,)"
+                onClicked: if (root.player) root.player.stepFrameBackward()
+            }
+            RuneButton {
+                compact: true
+                ghost: true
+                implicitWidth: 24
+                text: "›"
+                tooltip: "Next frame (.)"
+                onClicked: if (root.player) root.player.stepFrameForward()
+            }
+
+            Text {
+                font.pixelSize: 11
+                font.family: "monospace"
+                color: theme.foreground
+                text: root.formatTime(root.player ? root.player.position : 0) + " / " +
+                      root.formatTime(root.player ? root.player.duration : 0)
+            }
+
+            Item { Layout.fillWidth: true }
+
+            // Volume
+            RuneButton {
+                compact: true
+                ghost: true
+                implicitWidth: 26
+                text: (root.player && root.player.muted) ? "✕" : "♪"
+                tooltip: "Mute (M)"
+                onClicked: if (root.player) root.player.toggleMute()
+            }
+            Text {
+                font.pixelSize: 11
+                font.family: "monospace"
+                color: theme.textSecondary
+                text: (root.player ? Math.round(root.player.volume) : config.defaultVolume) + "%"
+                Layout.preferredWidth: 34
+                horizontalAlignment: Text.AlignRight
+            }
+            Slider {
+                id: volSlider
+                Layout.preferredWidth: 72
+                Layout.preferredHeight: 16
+                from: 0
+                to: 130
+                value: root.player ? root.player.volume : config.defaultVolume
+                onMoved: if (root.player) root.player.setVolume(value)
+                background: Rectangle {
+                    x: volSlider.leftPadding
+                    y: volSlider.topPadding + volSlider.availableHeight / 2 - 2
+                    width: volSlider.availableWidth
+                    height: 3
+                    radius: 1.5
+                    color: theme.surfaceHover
+                    Rectangle {
+                        width: volSlider.visualPosition * parent.width
+                        height: parent.height
+                        radius: 1.5
+                        color: theme.foreground
+                    }
+                }
+                handle: Rectangle {
+                    x: volSlider.leftPadding + volSlider.visualPosition * (volSlider.availableWidth - width)
+                    y: volSlider.topPadding + volSlider.availableHeight / 2 - height / 2
+                    width: 10
+                    height: 10
+                    radius: 5
+                    color: theme.foreground
+                }
+            }
+
+            // Speed cycle
+            RuneButton {
+                compact: true
+                ghost: true
+                monospace: true
+                text: (root.player ? root.player.speed.toFixed(2).replace(/\.00$/, "") : "1") + "x"
+                tooltip: "Playback speed ([ / ])"
+                onClicked: {
+                    if (!root.player) return
+                    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+                    let idx = speeds.findIndex(s => Math.abs(s - root.player.speed) < 0.05)
+                    root.player.setSpeed(speeds[(idx + 1) % speeds.length])
+                }
+            }
+
+            // Loop toggle
+            RuneButton {
+                compact: true
+                ghost: !(root.player && root.player.loop)
+                active: root.player ? root.player.loop : config.loopVideo
+                text: "Loop"
+                tooltip: "Toggle loop (L)"
+                onClicked: {
+                    if (root.player) {
+                        root.player.setLoop(!root.player.loop)
+                        config.loopVideo = root.player.loop
+                    }
+                }
+            }
+        }
+    }
+}

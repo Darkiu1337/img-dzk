@@ -1,0 +1,19 @@
+<RCC>
+  <qresource prefix="/">
+    <file alias="img-dzk.svg">../share/img-dzk.svg</file>
+    <file>qml/Main.qml</file>
+    <file>qml/RuneButton.qml</file>
+    <file>qml/RuneToggle.qml</file>
+    <file>qml/RuneBadge.qml</file>
+    <file>qml/TopBar.qml</file>
+    <file>qml/MediaCanvas.qml</file>
+    <file>qml/CropOverlay.qml</file>
+    <file>qml/VideoHud.qml</file>
+    <file>qml/ThumbnailStrip.qml</file>
+    <file>qml/FolderTreeSidebar.qml</file>
+    <file>qml/InfoSidebar.qml</file>
+    <file>qml/SettingsDialog.qml</file>
+    <file>qml/ResizeDialog.qml</file>
+    <file>qml/ShortcutOverlay.qml</file>
+  </qresource>
+</RCC>
