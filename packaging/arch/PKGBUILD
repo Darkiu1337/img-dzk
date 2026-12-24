@@ -1,0 +1,50 @@
+# Maintainer: Darkiu1337 <88014739+Darkiu1337@users.noreply.github.com>
+pkgname=img-dzk
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Fast native Wayland image and video viewer built with C++20, Qt 6 Quick, and libmpv'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Darkiu1337/img-dzk'
+license=('MIT')
+depends=(
+  'qt6-base'
+  'qt6-declarative'
+  'qt6-svg'
+  'qt6-imageformats'
+  'qt6-wayland'
+  'mpv'
+  'exiv2'
+  'libheif'
+  'libavif'
+  'libjxl'
+  'libwebp'
+  'libraw'
+  'lcms2'
+  'ffmpeg'
+)
+makedepends=(
+  'cmake'
+  'ninja'
+  'pkgconf'
+  'git'
+)
+checkdepends=(
+  'ttf-dejavu'
+)
+source=("git+${url}.git#tag=v${pkgver}")
+sha256sums=('SKIP')
+
+build() {
+  cmake -S "$pkgname" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+check() {
+  QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure --no-tests=error
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

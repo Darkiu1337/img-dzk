@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build, lint, and test (Arch Linux)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install system dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel cmake ninja pkgconf git \
+            qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-wayland \
+            mpv exiv2 libheif libavif libjxl libwebp libraw lcms2 ffmpeg \
+            ttf-dejavu
+
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: ./bin/build
+
+      - name: Lint QML
+        run: |
+          if out=$(/usr/lib/qt6/bin/qmllint --unqualified disable src/qml/*.qml 2>&1); then
+            echo "qmllint clean"
+          else
+            filtered=$(echo "$out" | grep -vE 'MpvVideoItem|videoLoader\.item|ImgDzk|^\s*\^|^\s*---|^$' || true)
+            if [[ -n "$filtered" ]]; then
+              echo "$filtered"
+              exit 1
+            fi
+          fi
+
+      - name: Test
+        run: QT_QPA_PLATFORM=offscreen ./bin/test -V
