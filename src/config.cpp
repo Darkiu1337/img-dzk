@@ -254,7 +254,8 @@ void Config::setDefaults() {
     m_showTabBarWhenSingle = false;
     m_showFilmstrip = true;
     m_filmstripPinned = false;
-    m_filmstripAutoHideMs = 2200;
+    m_filmstripAutoHideMs = 1200;
+    m_filmstripRevealDelayMs = 420;
     m_showInfoSidebar = false;
     m_showFolderTree = false;
     m_infoSidebarWidth = 320;
@@ -503,9 +504,17 @@ void Config::setFilmstripPinned(bool v) {
 }
 
 void Config::setFilmstripAutoHideMs(int v) {
-    v = std::clamp(v, 500, 15000);
+    v = std::clamp(v, 300, 15000);
     if (m_filmstripAutoHideMs == v) return;
     m_filmstripAutoHideMs = v;
+    emit changed();
+    scheduleSave();
+}
+
+void Config::setFilmstripRevealDelayMs(int v) {
+    v = std::clamp(v, 100, 2000);
+    if (m_filmstripRevealDelayMs == v) return;
+    m_filmstripRevealDelayMs = v;
     emit changed();
     scheduleSave();
 }
@@ -587,6 +596,7 @@ QString Config::serializeToml() const {
     out += QString("show_filmstrip = %1\n").arg(m_showFilmstrip ? "true" : "false");
     out += QString("filmstrip_pinned = %1\n").arg(m_filmstripPinned ? "true" : "false");
     out += QString("filmstrip_auto_hide_ms = %1\n").arg(m_filmstripAutoHideMs);
+    out += QString("filmstrip_reveal_delay_ms = %1\n").arg(m_filmstripRevealDelayMs);
     out += QString("show_info_sidebar = %1\n").arg(m_showInfoSidebar ? "true" : "false");
     out += QString("show_folder_tree = %1\n").arg(m_showFolderTree ? "true" : "false");
     out += QString("info_sidebar_width = %1\n").arg(m_infoSidebarWidth);
@@ -676,7 +686,8 @@ bool Config::load() {
             else if (key == "show_tab_bar_when_single") m_showTabBarWhenSingle = parseBool(rawVal, m_showTabBarWhenSingle);
             else if (key == "show_filmstrip") m_showFilmstrip = parseBool(rawVal, m_showFilmstrip);
             else if (key == "filmstrip_pinned") m_filmstripPinned = parseBool(rawVal, m_filmstripPinned);
-            else if (key == "filmstrip_auto_hide_ms") m_filmstripAutoHideMs = std::clamp(rawVal.toInt(), 500, 15000);
+            else if (key == "filmstrip_auto_hide_ms") m_filmstripAutoHideMs = std::clamp(rawVal.toInt(), 300, 15000);
+            else if (key == "filmstrip_reveal_delay_ms") m_filmstripRevealDelayMs = std::clamp(rawVal.toInt(), 100, 2000);
             else if (key == "show_info_sidebar") m_showInfoSidebar = parseBool(rawVal, m_showInfoSidebar);
             else if (key == "show_folder_tree") m_showFolderTree = parseBool(rawVal, m_showFolderTree);
             else if (key == "info_sidebar_width") m_infoSidebarWidth = std::clamp(rawVal.toInt(), 240, 560);

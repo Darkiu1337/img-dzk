@@ -295,13 +295,14 @@ ApplicationWindow {
                     anchors.fill: parent
                     onToggleFullscreenRequested: win.toggleFullscreen()
                     onVideoOsd: function(t) { win.showOsd(t) }
+                    onPointerMoved: if (canvas.isVideo) videoHud.poke()
                     onCropApplied: function(x, y, w, h) { backend.cropCurrent(x, y, w, h) }
                 }
 
                 // Floating Video Playback HUD
                 VideoHud {
                     id: videoHud
-                    visible: canvas.isVideo && backend.hasFile
+                    active: canvas.isVideo && backend.hasFile
                     player: canvas.videoItem
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom

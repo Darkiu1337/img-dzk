@@ -361,10 +361,17 @@ Dialog {
                         }
                         RowLayout {
                             Layout.fillWidth: true
+                            Text { Layout.fillWidth: true; text: "Filmstrip hover delay"; font.pixelSize: 12; color: theme.foreground }
+                            RuneBadge { text: config.filmstripRevealDelayMs + " ms" }
+                            RuneButton { compact: true; text: "−"; onClicked: config.filmstripRevealDelayMs = config.filmstripRevealDelayMs - 100 }
+                            RuneButton { compact: true; text: "+"; onClicked: config.filmstripRevealDelayMs = config.filmstripRevealDelayMs + 100 }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
                             Text { Layout.fillWidth: true; text: "Filmstrip auto-hide delay"; font.pixelSize: 12; color: theme.foreground }
                             RuneBadge { text: (config.filmstripAutoHideMs / 1000).toFixed(1) + " s" }
-                            RuneButton { compact: true; text: "−"; onClicked: config.filmstripAutoHideMs = config.filmstripAutoHideMs - 500 }
-                            RuneButton { compact: true; text: "+"; onClicked: config.filmstripAutoHideMs = config.filmstripAutoHideMs + 500 }
+                            RuneButton { compact: true; text: "−"; onClicked: config.filmstripAutoHideMs = config.filmstripAutoHideMs - 200 }
+                            RuneButton { compact: true; text: "+"; onClicked: config.filmstripAutoHideMs = config.filmstripAutoHideMs + 200 }
                         }
                         RuneToggle {
                             Layout.fillWidth: true

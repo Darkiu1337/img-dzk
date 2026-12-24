@@ -41,6 +41,7 @@ class Config : public QObject {
     Q_PROPERTY(bool showFilmstrip READ showFilmstrip WRITE setShowFilmstrip NOTIFY changed)
     Q_PROPERTY(bool filmstripPinned READ filmstripPinned WRITE setFilmstripPinned NOTIFY changed)
     Q_PROPERTY(int filmstripAutoHideMs READ filmstripAutoHideMs WRITE setFilmstripAutoHideMs NOTIFY changed)
+    Q_PROPERTY(int filmstripRevealDelayMs READ filmstripRevealDelayMs WRITE setFilmstripRevealDelayMs NOTIFY changed)
     Q_PROPERTY(bool showInfoSidebar READ showInfoSidebar WRITE setShowInfoSidebar NOTIFY changed)
     Q_PROPERTY(bool showFolderTree READ showFolderTree WRITE setShowFolderTree NOTIFY changed)
     Q_PROPERTY(int infoSidebarWidth READ infoSidebarWidth WRITE setInfoSidebarWidth NOTIFY changed)
@@ -82,6 +83,7 @@ public:
     bool showFilmstrip() const { return m_showFilmstrip; }
     bool filmstripPinned() const { return m_filmstripPinned; }
     int filmstripAutoHideMs() const { return m_filmstripAutoHideMs; }
+    int filmstripRevealDelayMs() const { return m_filmstripRevealDelayMs; }
     bool showInfoSidebar() const { return m_showInfoSidebar; }
     bool showFolderTree() const { return m_showFolderTree; }
     int infoSidebarWidth() const { return m_infoSidebarWidth; }
@@ -115,6 +117,7 @@ public:
     void setShowFilmstrip(bool v);
     void setFilmstripPinned(bool v);
     void setFilmstripAutoHideMs(int v);
+    void setFilmstripRevealDelayMs(int v);
     void setShowInfoSidebar(bool v);
     void setShowFolderTree(bool v);
     void setInfoSidebarWidth(int v);
@@ -182,7 +185,8 @@ private:
     bool m_showTabBarWhenSingle = false;
     bool m_showFilmstrip = true;
     bool m_filmstripPinned = false;
-    int m_filmstripAutoHideMs = 2200;
+    int m_filmstripAutoHideMs = 1200;
+    int m_filmstripRevealDelayMs = 420;
     bool m_showInfoSidebar = false;
     bool m_showFolderTree = false;
     int m_infoSidebarWidth = 320;

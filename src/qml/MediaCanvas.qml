@@ -19,6 +19,7 @@ Item {
 
     signal toggleFullscreenRequested()
     signal videoOsd(string text)
+    signal pointerMoved()
     signal cropApplied(int x, int y, int width, int height)
     signal cropCancelled()
 
@@ -414,7 +415,11 @@ Item {
         }
 
         onPositionChanged: function(mouse) {
-            if (!pressed || root.isVideo) return
+            if (root.isVideo) {
+                root.pointerMoved()
+                return
+            }
+            if (!pressed) return
             const dx = mouse.x - startX
             const dy = mouse.y - startY
             if (Math.abs(dx) > 2 || Math.abs(dy) > 2)

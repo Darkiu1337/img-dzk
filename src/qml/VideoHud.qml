@@ -6,13 +6,71 @@ import QtQuick.Layouts
 Rectangle {
     id: root
     property var player: null
+    property bool active: false
+    property bool revealed: false
     property bool hovered: hudHover.hovered
+    readonly property bool interacting: hudHover.hovered || seekBar.pressed || volSlider.pressed
+    readonly property bool shouldShow: active && (revealed || interacting)
 
     implicitHeight: 58
+    visible: active && opacity > 0.01
+    enabled: shouldShow
+    opacity: shouldShow ? 1.0 : 0.0
+    transform: Translate {
+        y: root.shouldShow ? 0 : 12
+        Behavior on y { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+    }
+    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
     radius: Math.min(8, theme.radius + 2)
     color: Qt.rgba(theme.surfaceElevated.r, theme.surfaceElevated.g, theme.surfaceElevated.b, 0.92)
     border.width: 1
     border.color: theme.borderStrong
+
+    function poke() {
+        if (!active) return
+        revealed = true
+        hudHideTimer.interval = 1800
+        if (!interacting)
+            hudHideTimer.restart()
+    }
+
+    onActiveChanged: {
+        if (active) {
+            poke()
+        } else {
+            hudHideTimer.stop()
+            revealed = false
+        }
+    }
+
+    onInteractingChanged: {
+        if (interacting) {
+            hudHideTimer.stop()
+        } else if (active && revealed) {
+            hudHideTimer.interval = 700
+            hudHideTimer.restart()
+        }
+    }
+
+    Connections {
+        target: root.player
+        ignoreUnknownSignals: true
+        function onSourceChanged() {
+            if (root.active)
+                root.poke()
+        }
+    }
+
+    Timer {
+        id: hudHideTimer
+        interval: 1800
+        repeat: false
+        onTriggered: {
+            if (!root.interacting)
+                root.revealed = false
+        }
+    }
 
     function formatTime(sec) {
         if (!sec || sec < 0 || !isFinite(sec)) return "0:00"

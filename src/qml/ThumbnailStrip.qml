@@ -6,20 +6,26 @@ Item {
     id: root
     height: config.filmstripHeight
 
-    property bool revealed: true
+    property bool revealed: false
     readonly property bool permanentlyHidden: !config.showFilmstrip || backend.totalCount === 0
-    readonly property bool shouldShow: !permanentlyHidden && (config.filmstripPinned || revealed || stripHover.hovered || hotzoneHover.hovered)
+    readonly property bool shouldShow: !permanentlyHidden && (config.filmstripPinned || revealed || stripHover.hovered)
 
     function poke() {
         if (!config.showFilmstrip) return
         revealed = true
+        leaveHideTimer.stop()
         if (!config.filmstripPinned)
             hideTimer.restart()
     }
 
-    Component.onCompleted: {
-        if (!config.filmstripPinned)
-            hideTimer.restart()
+    Timer {
+        id: revealTimer
+        interval: config.filmstripRevealDelayMs
+        repeat: false
+        onTriggered: {
+            if (hotzoneHover.hovered && !root.permanentlyHidden)
+                root.poke()
+        }
     }
 
     Timer {
@@ -27,7 +33,17 @@ Item {
         interval: config.filmstripAutoHideMs
         repeat: false
         onTriggered: {
-            if (!stripHover.hovered && !hotzoneHover.hovered && !config.filmstripPinned)
+            if (!stripHover.hovered && !config.filmstripPinned)
+                root.revealed = false
+        }
+    }
+
+    Timer {
+        id: leaveHideTimer
+        interval: 450
+        repeat: false
+        onTriggered: {
+            if (!stripHover.hovered && !config.filmstripPinned)
                 root.revealed = false
         }
     }
@@ -35,7 +51,6 @@ Item {
     Connections {
         target: backend
         function onFileNavigated() {
-            root.poke()
             if (backend.currentIndex >= 0)
                 stripList.positionViewAtIndex(backend.currentIndex, ListView.Center)
         }
@@ -45,18 +60,23 @@ Item {
         }
     }
 
-    // Bottom edge hover hotzone (always active when strip enabled)
+    // Narrow bottom edge hover hotzone — requires dwelling briefly to avoid accidental pops
     Item {
         id: hotzone
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: 22
+        height: 8
         visible: !root.permanentlyHidden
 
         HoverHandler {
             id: hotzoneHover
-            onHoveredChanged: if (hovered) root.poke()
+            onHoveredChanged: {
+                if (hovered && !root.shouldShow)
+                    revealTimer.restart()
+                else if (!hovered)
+                    revealTimer.stop()
+            }
         }
     }
 
@@ -88,8 +108,13 @@ Item {
         HoverHandler {
             id: stripHover
             onHoveredChanged: {
-                if (hovered) hideTimer.stop()
-                else if (!config.filmstripPinned) hideTimer.restart()
+                if (hovered) {
+                    hideTimer.stop()
+                    leaveHideTimer.stop()
+                } else if (!config.filmstripPinned) {
+                    hideTimer.stop()
+                    leaveHideTimer.restart()
+                }
             }
         }
 
