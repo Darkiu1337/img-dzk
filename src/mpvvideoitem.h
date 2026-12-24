@@ -97,14 +97,21 @@ signals:
 private slots:
     void handleMpvEvents();
     void doUpdate();
+    void onRenderContextReady();
 
 private:
     friend class MpvRenderer;
     void ensureMpv();
+    void dispatchLoadFile(const QString &path, bool autoPlay);
     void refreshTracks();
 
     mpv_handle *m_mpv = nullptr;
     mpv_render_context *m_renderContext = nullptr;
+    bool m_renderReady = false;
+    QString m_pendingPath;
+    bool m_pendingAutoPlay = true;
+    int64_t m_activeEntryId = 0;
+    int m_pendingLoads = 0;
 
     QString m_source;
     bool m_paused = true;

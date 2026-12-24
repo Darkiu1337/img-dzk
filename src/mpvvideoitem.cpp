@@ -51,6 +51,7 @@ public:
             if (mpv_render_context_create(&ctx, m_item->mpv(), params) >= 0) {
                 m_item->setRenderContext(ctx);
                 mpv_render_context_set_update_callback(ctx, onMpvRenderUpdate, m_item);
+                QMetaObject::invokeMethod(m_item, "onRenderContextReady", Qt::QueuedConnection);
             }
         }
         return QQuickFramebufferObject::Renderer::createFramebufferObject(size);
@@ -156,13 +157,36 @@ void MpvVideoItem::doUpdate() {
     update();
 }
 
+void MpvVideoItem::onRenderContextReady() {
+    m_renderReady = true;
+    if (!m_pendingPath.isEmpty()) {
+        const QString path = m_pendingPath;
+        m_pendingPath.clear();
+        dispatchLoadFile(path, m_pendingAutoPlay);
+    }
+}
+
+void MpvVideoItem::dispatchLoadFile(const QString &path, bool autoPlay) {
+    if (!m_mpv || path.isEmpty())
+        return;
+    ++m_pendingLoads;
+    const QByteArray p = path.toUtf8();
+    const char *cmd[] = {"loadfile", p.constData(), "replace", nullptr};
+    mpv_command_async(m_mpv, 0, cmd);
+    setPaused(!autoPlay);
+}
+
 void MpvVideoItem::loadFile(const QString &path, bool autoPlay) {
     ensureMpv();
     if (!m_mpv)
         return;
+    if (!path.isEmpty() && path == m_source)
+        return;
 
-    m_errorString.clear();
-    emit errorChanged();
+    if (!m_errorString.isEmpty()) {
+        m_errorString.clear();
+        emit errorChanged();
+    }
 
     m_source = path;
     m_position = 0.0;
@@ -171,13 +195,24 @@ void MpvVideoItem::loadFile(const QString &path, bool autoPlay) {
     emit positionChanged();
     emit durationChanged();
 
-    const QByteArray p = path.toUtf8();
-    const char *cmd[] = {"loadfile", p.constData(), "replace", nullptr};
-    mpv_command_async(m_mpv, 0, cmd);
-    setPaused(!autoPlay);
+    if (!m_renderReady) {
+        m_pendingPath = path;
+        m_pendingAutoPlay = autoPlay;
+        update();
+        return;
+    }
+
+    dispatchLoadFile(path, autoPlay);
 }
 
 void MpvVideoItem::unload() {
+    m_pendingPath.clear();
+    m_activeEntryId = 0;
+    m_pendingLoads = 0;
+    if (!m_errorString.isEmpty()) {
+        m_errorString.clear();
+        emit errorChanged();
+    }
     if (!m_mpv)
         return;
     const char *cmd[] = {"stop", nullptr};
@@ -405,11 +440,26 @@ void MpvVideoItem::handleMpvEvents() {
                                              : -1;
                 emit tracksChanged();
             }
+        } else if (ev->event_id == MPV_EVENT_START_FILE) {
+            auto *sf = static_cast<mpv_event_start_file *>(ev->data);
+            m_pendingLoads = std::max(0, m_pendingLoads - 1);
+            m_activeEntryId = sf ? sf->playlist_entry_id : 0;
+            if (!m_errorString.isEmpty()) {
+                m_errorString.clear();
+                emit errorChanged();
+            }
         } else if (ev->event_id == MPV_EVENT_FILE_LOADED) {
+            if (!m_errorString.isEmpty()) {
+                m_errorString.clear();
+                emit errorChanged();
+            }
             refreshTracks();
         } else if (ev->event_id == MPV_EVENT_END_FILE) {
             auto *ef = static_cast<mpv_event_end_file *>(ev->data);
-            if (ef && ef->reason == MPV_END_FILE_REASON_ERROR) {
+            if (ef && ef->reason == MPV_END_FILE_REASON_ERROR
+                && !m_source.isEmpty()
+                && m_pendingLoads == 0
+                && (m_activeEntryId == 0 || ef->playlist_entry_id == m_activeEntryId)) {
                 m_errorString = QString::fromUtf8(mpv_error_string(ef->error));
                 emit errorChanged();
             }

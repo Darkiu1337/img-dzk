@@ -216,7 +216,7 @@ Item {
             root.cropMode = false
             root.animatedPaused = false
             if (backend.currentMediaKind === "video") {
-                if (videoLoader.item) {
+                if (videoLoader.item && videoLoader.item.source !== backend.currentPath) {
                     videoLoader.item.hwdec = config.hwdec
                     videoLoader.item.loop = config.loopVideo
                     videoLoader.item.volume = config.defaultVolume
