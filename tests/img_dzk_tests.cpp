@@ -381,6 +381,34 @@ private slots:
         model.loadFolder(dir.path(), "name", true, true);
         model.cancelScan();
         QVERIFY(!model.scanning());
+
+        // Verify recursive mode keeps files in the same folder contiguous, ordered naturally.
+        QTemporaryDir grpDir;
+        QVERIFY(grpDir.isValid());
+        QDir().mkpath(grpDir.path() + "/ch1");
+        QDir().mkpath(grpDir.path() + "/ch2");
+        QDir().mkpath(grpDir.path() + "/ch10");
+        QVERIFY(writeTestPng(grpDir.path() + "/z_root.png", 16, 16, Qt::white));
+        QVERIFY(writeTestPng(grpDir.path() + "/ch1/02.png", 16, 16, Qt::red));
+        QVERIFY(writeTestPng(grpDir.path() + "/ch1/01.png", 16, 16, Qt::red));
+        QVERIFY(writeTestPng(grpDir.path() + "/ch2/02.png", 16, 16, Qt::green));
+        QVERIFY(writeTestPng(grpDir.path() + "/ch2/01.png", 16, 16, Qt::green));
+        QVERIFY(writeTestPng(grpDir.path() + "/ch10/01.png", 16, 16, Qt::blue));
+
+        FolderListModel grpModel;
+        QSignalSpy grpSpy(&grpModel, &FolderListModel::reloaded);
+        grpModel.loadFolder(grpDir.path(), "name", true, true);
+        QVERIFY(grpSpy.wait(5000));
+
+        QStringList relOrder;
+        const QString base = QFileInfo(grpDir.path()).canonicalFilePath() + "/";
+        for (int i = 0; i < grpModel.count(); ++i)
+            relOrder.append(grpModel.pathAt(i).mid(base.size()));
+
+        const QStringList expected{
+            "z_root.png", "ch1/01.png", "ch1/02.png", "ch2/01.png", "ch2/02.png", "ch10/01.png"
+        };
+        QCOMPARE(relOrder, expected);
     }
 
     void folderTreeDefaultsToHomeAndListsFiles() {

@@ -187,8 +187,28 @@ int naturalCompare(const QString &a, const QString &b) {
     return i < na ? 1 : -1;
 }
 
-void sortEntries(QList<MediaEntry> &entries, const QString &sortMode, bool ascending) {
+static int naturalCompareFolderPath(const QString &dirA, const QString &dirB) {
+    const QStringList partsA = dirA.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    const QStringList partsB = dirB.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    const int n = std::min(partsA.size(), partsB.size());
+    for (int i = 0; i < n; ++i) {
+        const int c = naturalCompare(partsA[i], partsB[i]);
+        if (c != 0)
+            return c;
+    }
+    if (partsA.size() != partsB.size())
+        return partsA.size() < partsB.size() ? -1 : 1;
+    return 0;
+}
+
+void sortEntries(QList<MediaEntry> &entries, const QString &sortMode, bool ascending, bool groupByFolder) {
     auto cmp = [&](const MediaEntry &a, const MediaEntry &b) {
+        if (groupByFolder && a.folderPath != b.folderPath) {
+            const int folderCmp = naturalCompareFolderPath(a.folderPath, b.folderPath);
+            if (folderCmp != 0) {
+                return (sortMode == "name" && !ascending) ? (folderCmp > 0) : (folderCmp < 0);
+            }
+        }
         int res = 0;
         if (sortMode == "modified") {
             if (a.mtimeMs != b.mtimeMs) res = a.mtimeMs < b.mtimeMs ? -1 : 1;

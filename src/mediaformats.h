@@ -14,6 +14,7 @@ enum class MediaKind {
 
 struct MediaEntry {
     QString path;
+    QString folderPath;
     QString fileName;
     QString suffix;
     MediaKind kind = MediaKind::Unknown;
@@ -41,7 +42,7 @@ QString formatFileSize(qint64 bytes);
 QString formatDuration(double seconds);
 QString formatAspectRatio(int width, int height);
 
-void sortEntries(QList<MediaEntry> &entries, const QString &sortMode, bool ascending);
+void sortEntries(QList<MediaEntry> &entries, const QString &sortMode, bool ascending, bool groupByFolder = false);
 int naturalCompare(const QString &a, const QString &b);
 
 } // namespace MediaFormats

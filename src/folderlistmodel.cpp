@@ -15,6 +15,7 @@ namespace {
 MediaEntry buildEntry(const QFileInfo &fi) {
     MediaEntry e;
     e.path = fi.canonicalFilePath().isEmpty() ? fi.absoluteFilePath() : fi.canonicalFilePath();
+    e.folderPath = QFileInfo(e.path).absolutePath();
     e.fileName = fi.fileName();
     e.suffix = fi.suffix().toLower();
     // Fast classification by extension for directory scanning; animated webp/gif
@@ -138,7 +139,7 @@ void FolderListModel::resort(const QString &sortMode, bool ascending) {
     m_sortMode = sortMode;
     m_ascending = ascending;
     beginResetModel();
-    MediaFormats::sortEntries(m_entries, m_sortMode, m_ascending);
+    MediaFormats::sortEntries(m_entries, m_sortMode, m_ascending, m_recursive);
     endResetModel();
 }
 
@@ -185,7 +186,7 @@ void FolderListModel::scanSync() {
                 items.append(buildEntry(fi));
         }
     }
-    MediaFormats::sortEntries(items, m_sortMode, m_ascending);
+    MediaFormats::sortEntries(items, m_sortMode, m_ascending, m_recursive);
 
     const int oldCount = m_entries.size();
     beginResetModel();
@@ -287,7 +288,7 @@ void FolderListModel::scanAsync(const QString &seedFilePath) {
         if (token->load())
             return;
 
-        MediaFormats::sortEntries(items, sortMode, ascending);
+        MediaFormats::sortEntries(items, sortMode, ascending, true);
 
         if (!self || token->load())
             return;
