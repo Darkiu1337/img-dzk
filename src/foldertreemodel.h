@@ -5,11 +5,12 @@
 #include <QSet>
 #include <QString>
 
-// Lazy-loading flat projection of a collapsible directory tree for the left sidebar.
+// Lazy-loading flat projection of a collapsible directory + media file tree for the left sidebar.
 class FolderTreeModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QString rootPath READ rootPath WRITE setRootPath NOTIFY rootPathChanged)
     Q_PROPERTY(QString activeFolder READ activeFolder NOTIFY activeFolderChanged)
+    Q_PROPERTY(QString activeFile READ activeFile NOTIFY activeFileChanged)
     Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY showHiddenChanged)
 
 public:
@@ -21,6 +22,10 @@ public:
         HasChildrenRole,
         IsActiveFolderRole,
         IsSymlinkRole,
+        IsDirRole,
+        IsVideoRole,
+        IsAnimatedRole,
+        IsActiveFileRole,
     };
 
     explicit FolderTreeModel(QObject *parent = nullptr);
@@ -31,18 +36,21 @@ public:
 
     QString rootPath() const { return m_rootPath; }
     QString activeFolder() const { return m_activeFolder; }
+    QString activeFile() const { return m_activeFile; }
     bool showHidden() const { return m_showHidden; }
 
     void setRootPath(const QString &path);
     void setShowHidden(bool show);
 
     Q_INVOKABLE void toggleExpand(int row);
-    Q_INVOKABLE void revealPath(const QString &folderPath);
-    Q_INVOKABLE int rowOfPath(const QString &folderPath) const;
+    Q_INVOKABLE void revealPath(const QString &path);
+    Q_INVOKABLE void browseTo(const QString &folderPath, bool setAsRoot = false);
+    Q_INVOKABLE int rowOfPath(const QString &path) const;
 
 signals:
     void rootPathChanged();
     void activeFolderChanged();
+    void activeFileChanged();
     void showHiddenChanged();
     void pathRevealed(int row);
 
@@ -51,6 +59,9 @@ private:
         QString name;
         QString path;
         int depth = 0;
+        bool isDir = true;
+        bool isVideo = false;
+        bool isAnimated = false;
         bool expanded = false;
         bool hasChildren = false;
         bool isSymlink = false;
@@ -58,10 +69,12 @@ private:
 
     void rebuild();
     void appendChildren(const QString &dirPath, int depth, QList<TreeNode> &out);
-    bool directoryHasSubdirs(const QString &dirPath) const;
+    bool directoryHasChildren(const QString &dirPath) const;
+    void emitHighlightUpdate(const QString &oldPath, const QString &newPath, int role);
 
-    QString m_rootPath = "/";
+    QString m_rootPath;
     QString m_activeFolder;
+    QString m_activeFile;
     bool m_showHidden = false;
     QSet<QString> m_expandedPaths;
     QList<TreeNode> m_nodes;

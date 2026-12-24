@@ -41,7 +41,7 @@ Rectangle {
 
                 Text {
                     Layout.fillWidth: true
-                    text: "FOLDERS"
+                    text: "FILES"
                     font.pixelSize: 10
                     font.weight: Font.DemiBold
                     font.letterSpacing: 1.0
@@ -55,7 +55,7 @@ Rectangle {
                     text: ".*"
                     implicitWidth: 24
                     implicitHeight: 22
-                    tooltip: "Show hidden folders"
+                    tooltip: "Show hidden files and folders"
                     onClicked: folderTree.showHidden = !folderTree.showHidden
                 }
             }
@@ -69,7 +69,7 @@ Rectangle {
             }
         }
 
-        // Quick jumps
+        // Quick jumps — browse/expand tree without jumping the canvas to a file
         Flow {
             Layout.fillWidth: true
             Layout.leftMargin: 8
@@ -80,11 +80,11 @@ Rectangle {
 
             Repeater {
                 model: [
-                    { label: "Home", path: "" },
-                    { label: "Pictures", path: "/Pictures" },
-                    { label: "Downloads", path: "/Downloads" },
-                    { label: "Videos", path: "/Videos" },
-                    { label: "/", path: "/" }
+                    { label: "Home", path: "", isRoot: true },
+                    { label: "Pictures", path: "/Pictures", isRoot: false },
+                    { label: "Downloads", path: "/Downloads", isRoot: false },
+                    { label: "Videos", path: "/Videos", isRoot: false },
+                    { label: "/", path: "/", isRoot: true }
                 ]
                 delegate: RuneButton {
                     required property var modelData
@@ -93,9 +93,11 @@ Rectangle {
                     text: modelData.label
                     onClicked: {
                         if (modelData.path === "/") {
-                            backend.openFolderFromTree("/", false)
+                            folderTree.browseTo("/", true)
+                        } else if (modelData.path === "") {
+                            folderTree.browseTo(backend.homePath, true)
                         } else {
-                            backend.openFolderFromTree(backend.homePath + modelData.path, false)
+                            folderTree.browseTo(backend.homePath + modelData.path, false)
                         }
                     }
                 }
@@ -108,7 +110,7 @@ Rectangle {
             color: theme.borderSubtle
         }
 
-        // Tree view
+        // Combined folder & media file tree
         ListView {
             id: treeList
             Layout.fillWidth: true
@@ -137,16 +139,26 @@ Rectangle {
                 required property bool expanded
                 required property bool hasChildren
                 required property bool isActiveFolder
+                required property bool isDir
+                required property bool isVideo
+                required property bool isAnimated
+                required property bool isActiveFile
 
                 width: treeList.width
-                height: 26
-                color: isActiveFolder
-                       ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14)
-                       : (rowMouse.containsMouse ? theme.surfaceHover : "transparent")
+                height: 25
+                color: {
+                    if (isActiveFile)
+                        return Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.16)
+                    if (rowMouse.containsMouse)
+                        return theme.surfaceHover
+                    if (isActiveFolder)
+                        return Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
+                    return "transparent"
+                }
 
-                // Active left indicator stripe
+                // Strong left indicator stripe for active file
                 Rectangle {
-                    visible: rowItem.isActiveFolder
+                    visible: rowItem.isActiveFile
                     anchors.left: parent.left
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
@@ -157,25 +169,26 @@ Rectangle {
                 Row {
                     anchors.fill: parent
                     anchors.leftMargin: 8 + Math.min(rowItem.depth, 10) * 12
-                    anchors.rightMargin: 8
+                    anchors.rightMargin: rowItem.isDir ? 26 : 8
                     spacing: 5
 
-                    // Expand / collapse chevron
+                    // Chevron for folders, tiny media type glyph for files
                     Text {
                         width: 12
                         height: parent.height
                         verticalAlignment: Text.AlignVCenter
                         horizontalAlignment: Text.AlignHCenter
-                        text: rowItem.hasChildren ? (rowItem.expanded ? "▾" : "▸") : ""
-                        font.pixelSize: 10
-                        color: theme.textMuted
-
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: rowItem.hasChildren
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: folderTree.toggleExpand(rowItem.index)
+                        text: {
+                            if (rowItem.isDir)
+                                return rowItem.hasChildren ? (rowItem.expanded ? "▾" : "▸") : ""
+                            if (rowItem.isVideo)
+                                return "▶"
+                            if (rowItem.isAnimated)
+                                return "◈"
+                            return "▪"
                         }
+                        font.pixelSize: rowItem.isDir ? 10 : 8
+                        color: rowItem.isActiveFile ? theme.accent : theme.textMuted
                     }
 
                     Text {
@@ -184,8 +197,12 @@ Rectangle {
                         verticalAlignment: Text.AlignVCenter
                         text: rowItem.name
                         font.pixelSize: 12
-                        font.weight: rowItem.isActiveFolder ? Font.DemiBold : Font.Normal
-                        color: rowItem.isActiveFolder ? theme.accent : theme.foreground
+                        font.weight: (rowItem.isActiveFile || rowItem.isActiveFolder) ? Font.DemiBold : Font.Normal
+                        color: {
+                            if (rowItem.isActiveFile) return theme.accent
+                            if (rowItem.isDir) return theme.foreground
+                            return theme.textSecondary
+                        }
                         elide: Text.ElideRight
                     }
                 }
@@ -193,17 +210,64 @@ Rectangle {
                 MouseArea {
                     id: rowMouse
                     anchors.fill: parent
-                    anchors.leftMargin: 20 + Math.min(rowItem.depth, 10) * 12
+                    anchors.rightMargin: rowItem.isDir ? 24 : 0
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                     cursorShape: Qt.PointingHandCursor
                     onClicked: function(mouse) {
-                        const newTab = (mouse.button === Qt.MiddleButton) || (mouse.modifiers & Qt.ControlModifier)
-                        backend.openFolderFromTree(rowItem.path, newTab)
+                        if (rowItem.isDir) {
+                            if (mouse.button === Qt.MiddleButton || (mouse.modifiers & Qt.ControlModifier)) {
+                                backend.openFolderFromTree(rowItem.path, true)
+                            } else {
+                                folderTree.toggleExpand(rowItem.index)
+                            }
+                        } else {
+                            backend.openPath(rowItem.path)
+                        }
                     }
-                    onDoubleClicked: {
-                        if (rowItem.hasChildren)
-                            folderTree.toggleExpand(rowItem.index)
+                }
+
+                // Subtle hover action to explicitly load a whole folder into the canvas
+                Rectangle {
+                    visible: rowItem.isDir && (rowMouse.containsMouse || openDirMouse.containsMouse)
+                    anchors.right: parent.right
+                    anchors.rightMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 18
+                    height: 18
+                    radius: Math.min(4, theme.radius)
+                    color: openDirMouse.containsMouse ? theme.surfaceElevated : "transparent"
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "↗"
+                        font.pixelSize: 11
+                        color: openDirMouse.containsMouse ? theme.accent : theme.textMuted
+                    }
+
+                    MouseArea {
+                        id: openDirMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.openFolderFromTree(rowItem.path, false)
+                    }
+
+                    ToolTip {
+                        visible: openDirMouse.containsMouse
+                        delay: 450
+                        text: "Open folder"
+                        contentItem: Text {
+                            text: "Open folder"
+                            font.pixelSize: 11
+                            color: theme.foreground
+                        }
+                        background: Rectangle {
+                            color: theme.surfaceElevated
+                            border.width: 1
+                            border.color: theme.borderStrong
+                            radius: Math.min(4, theme.radius)
+                        }
                     }
                 }
             }

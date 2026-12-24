@@ -18,9 +18,7 @@ Backend::Backend(Config *config, MediaImageProvider *mediaProvider, QObject *par
     }
 
     m_tabs.setSortOptions(m_config->sortMode(), m_config->sortAscending(), m_config->recursive());
-    m_folderTree.setRootPath("/");
-    // Start expanded to the user's home folder instead of collapsed at "/".
-    m_folderTree.revealPath(QDir::homePath());
+    m_folderTree.setRootPath(QDir::homePath());
 
     m_toastTimer.setSingleShot(true);
     connect(&m_toastTimer, &QTimer::timeout, this, [this] {
@@ -259,7 +257,7 @@ void Backend::syncActiveFile() {
 
     if (pathChanged) {
         m_editor.setActiveFile(path);
-        m_folderTree.revealPath(m_currentFolderPath);
+        m_folderTree.revealPath(path);
         refreshMetadata();
         prefetchNeighbors();
     }

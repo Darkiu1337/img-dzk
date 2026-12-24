@@ -382,6 +382,56 @@ private slots:
         model.cancelScan();
         QVERIFY(!model.scanning());
     }
+
+    void folderTreeDefaultsToHomeAndListsFiles() {
+        FolderTreeModel defaultTree;
+        QCOMPARE(defaultTree.rootPath(), QDir::cleanPath(QDir::homePath()));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString subDir = dir.path() + "/comics";
+        QDir().mkpath(subDir);
+        const QString imgPath = subDir + "/page1.png";
+        const QString vidPath = subDir + "/clip.mp4";
+        const QString txtPath = dir.path() + "/notes.txt";
+        QVERIFY(writeTestPng(imgPath, 32, 32, Qt::red));
+        QFile vf(vidPath);
+        QVERIFY(vf.open(QIODevice::WriteOnly));
+        vf.write("stub");
+        vf.close();
+        QFile tf(txtPath);
+        QVERIFY(tf.open(QIODevice::WriteOnly));
+        tf.write("ignore me");
+        tf.close();
+
+        FolderTreeModel tree;
+        tree.setRootPath(dir.path());
+        const int subRow = tree.rowOfPath(subDir);
+        QVERIFY(subRow >= 0);
+        // Unsupported .txt file must not appear in tree.
+        QCOMPARE(tree.rowOfPath(txtPath), -1);
+
+        // browseTo expands without setting activeFile.
+        tree.browseTo(subDir, false);
+        QVERIFY(tree.activeFile().isEmpty());
+        QVERIFY(tree.rowOfPath(imgPath) >= 0);
+        QVERIFY(tree.rowOfPath(vidPath) >= 0);
+
+        // revealPath highlights the exact file.
+        tree.revealPath(imgPath);
+        QCOMPARE(tree.activeFile(), QDir::cleanPath(imgPath));
+        QCOMPARE(tree.activeFolder(), QDir::cleanPath(subDir));
+
+        const int imgRow = tree.rowOfPath(imgPath);
+        QVERIFY(imgRow >= 0);
+        QVERIFY(tree.data(tree.index(imgRow), FolderTreeModel::IsActiveFileRole).toBool());
+        QVERIFY(!tree.data(tree.index(imgRow), FolderTreeModel::IsDirRole).toBool());
+
+        // toggleExpand collapses the subfolder cleanly.
+        const int collapseRow = tree.rowOfPath(subDir);
+        tree.toggleExpand(collapseRow);
+        QCOMPARE(tree.rowOfPath(imgPath), -1);
+    }
 };
 
 QTEST_MAIN(ImgDzkTests)
