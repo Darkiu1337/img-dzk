@@ -235,7 +235,24 @@ Item {
         }
     }
 
-    // Transformed viewport container for images (checkerboard + image + crop overlay)
+    // Viewport-clamped GPU-tiled checkerboard behind transparent images.
+    // Clamped to the visible window intersection so deep zoom never allocates
+    // an oversized surface or repaints on the CPU.
+    Image {
+        x: Math.max(0, mediaStage.x)
+        y: Math.max(0, mediaStage.y)
+        width: Math.max(0, Math.min(root.width, mediaStage.x + mediaStage.width) - x)
+        height: Math.max(0, Math.min(root.height, mediaStage.y + mediaStage.height) - y)
+        visible: config.checkerboard && backend.hasFile && !root.isVideo && width > 0 && height > 0
+        fillMode: Image.Tile
+        smooth: false
+        sourceSize: Qt.size(20, 20)
+        source: theme.light
+                ? "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><rect width='20' height='20' fill='%23e8e8ec'/><rect width='10' height='10' fill='%23d4d4da'/><rect x='10' y='10' width='10' height='10' fill='%23d4d4da'/></svg>"
+                : "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><rect width='20' height='20' fill='%231c1c20'/><rect width='10' height='10' fill='%2326262c'/><rect x='10' y='10' width='10' height='10' fill='%2326262c'/></svg>"
+    }
+
+    // Transformed viewport container for images (image + crop overlay)
     Item {
         id: mediaStage
         visible: backend.hasFile && !root.isVideo
@@ -243,33 +260,6 @@ Item {
         height: Math.max(1, root.mediaHeight * root.zoom)
         x: (root.width - width) / 2 + root.panX
         y: (root.height - height) / 2 + root.panY
-
-        // Checkerboard background for transparent PNG/WebP/SVG images
-        Canvas {
-            id: checker
-            anchors.fill: parent
-            visible: config.checkerboard && root.mediaWidth > 0 && root.mediaHeight > 0
-            onPaint: {
-                const ctx = getContext("2d")
-                const tile = 10
-                const c1 = theme.light ? "#e8e8ec" : "#1c1c20"
-                const c2 = theme.light ? "#d4d4da" : "#26262c"
-                ctx.fillStyle = c1
-                ctx.fillRect(0, 0, width, height)
-                ctx.fillStyle = c2
-                for (let py = 0; py < height; py += tile) {
-                    for (let px = ((Math.floor(py / tile) % 2) * tile); px < width; px += tile * 2) {
-                        ctx.fillRect(px, py, tile, tile)
-                    }
-                }
-            }
-            onWidthChanged: if (visible) requestPaint()
-            onHeightChanged: if (visible) requestPaint()
-            Connections {
-                target: theme
-                function onChanged() { checker.requestPaint() }
-            }
-        }
 
         // Static Image (backed by C++ async LRU provider + native codecs)
         Image {
@@ -280,7 +270,7 @@ Item {
             asynchronous: true
             cache: false
             fillMode: Image.PreserveAspectFit
-            mipmap: root.zoom < 0.99
+            mipmap: true
             smooth: root.zoom < config.pixelatedZoomThreshold
 
             onStatusChanged: {
