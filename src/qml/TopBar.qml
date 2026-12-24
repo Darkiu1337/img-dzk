@@ -231,71 +231,81 @@ Rectangle {
 
                     // Sort chip
                     RuneButton {
+                        id: sortBtn
+                        objectName: "sortBtn"
                         visible: backend.hasFile
                         compact: true
-                        ghost: true
+                        ghost: !sortPopup.opened
+                        active: sortPopup.opened
                         monospace: true
                         text: {
                             const names = { name: "Name", modified: "Date", created: "Created", size: "Size", type: "Type" }
                             return (names[config.sortMode] || "Name") + (config.sortAscending ? " ↑" : " ↓")
                         }
-                        tooltip: "Sort order (click to menu)"
-                        onClicked: sortMenu.open()
+                        tooltip: "Sort order"
+                        onClicked: sortPopup.opened ? sortPopup.close() : sortPopup.open()
 
-                        Menu {
-                            id: sortMenu
-                            y: parent.height + 4
+                        Popup {
+                            id: sortPopup
+                            objectName: "sortPopup"
+                            parent: sortBtn
+                            x: 0
+                            y: sortBtn.height + 6
+                            padding: 6
+                            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
                             background: Rectangle {
                                 color: theme.surfaceElevated
                                 border.width: 1
                                 border.color: theme.borderStrong
                                 radius: Math.min(6, theme.radius)
                             }
-                            Repeater {
-                                model: [
-                                    { key: "name", label: "Name (Natural)" },
-                                    { key: "modified", label: "Date Modified" },
-                                    { key: "created", label: "Date Created" },
-                                    { key: "size", label: "File Size" },
-                                    { key: "type", label: "File Type" }
-                                ]
-                                delegate: MenuItem {
-                                    id: sortMi
-                                    required property var modelData
-                                    text: (config.sortMode === modelData.key ? "●  " : "    ") + modelData.label
-                                    contentItem: Text {
-                                        text: sortMi.text
-                                        font.pixelSize: 12
-                                        color: config.sortMode === sortMi.modelData.key ? theme.accent : theme.foreground
-                                    }
-                                    background: Rectangle {
-                                        color: sortMi.highlighted ? theme.surfaceHover : "transparent"
-                                        radius: Math.min(4, theme.radius)
-                                    }
-                                    onTriggered: {
-                                        if (config.sortMode === sortMi.modelData.key)
-                                            config.sortAscending = !config.sortAscending
-                                        else
-                                            config.sortMode = sortMi.modelData.key
+                            contentItem: ColumnLayout {
+                                implicitWidth: 168
+                                spacing: 2
+
+                                Repeater {
+                                    model: [
+                                        { key: "name", label: "Name (Natural)" },
+                                        { key: "modified", label: "Date Modified" },
+                                        { key: "created", label: "Date Created" },
+                                        { key: "size", label: "File Size" },
+                                        { key: "type", label: "File Type" }
+                                    ]
+                                    delegate: RuneButton {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        compact: true
+                                        ghost: config.sortMode !== modelData.key
+                                        active: config.sortMode === modelData.key
+                                        text: (config.sortMode === modelData.key ? "●  " : "") + modelData.label
+                                        onClicked: {
+                                            if (config.sortMode === modelData.key)
+                                                config.sortAscending = !config.sortAscending
+                                            else
+                                                config.sortMode = modelData.key
+                                            sortPopup.close()
+                                        }
                                     }
                                 }
-                            }
-                            MenuSeparator {
-                                contentItem: Rectangle { implicitHeight: 1; color: theme.borderSubtle }
-                            }
-                            MenuItem {
-                                id: orderMi
-                                text: config.sortAscending ? "Order: Ascending ↑" : "Order: Descending ↓"
-                                contentItem: Text {
-                                    text: orderMi.text
-                                    font.pixelSize: 12
-                                    color: theme.textSecondary
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 1
+                                    Layout.topMargin: 3
+                                    Layout.bottomMargin: 3
+                                    color: theme.borderSubtle
                                 }
-                                background: Rectangle {
-                                    color: orderMi.highlighted ? theme.surfaceHover : "transparent"
-                                    radius: Math.min(4, theme.radius)
+
+                                RuneButton {
+                                    Layout.fillWidth: true
+                                    compact: true
+                                    ghost: true
+                                    text: config.sortAscending ? "Order: Ascending ↑" : "Order: Descending ↓"
+                                    onClicked: {
+                                        config.sortAscending = !config.sortAscending
+                                        sortPopup.close()
+                                    }
                                 }
-                                onTriggered: config.sortAscending = !config.sortAscending
                             }
                         }
                     }
@@ -369,61 +379,78 @@ Rectangle {
                     color: theme.borderSubtle
                 }
 
-                // Zoom % readout + Auto-scale menu
+                // Zoom % readout + Auto-scale popup
                 RuneButton {
+                    id: zoomBtn
+                    objectName: "zoomBtn"
                     visible: backend.hasFile
                     compact: true
+                    active: zoomPopup.opened
                     monospace: true
                     text: Math.round(root.currentZoom * 100) + "%"
                     tooltip: "Zoom & auto-scale mode"
-                    onClicked: zoomMenu.open()
+                    onClicked: zoomPopup.opened ? zoomPopup.close() : zoomPopup.open()
 
-                    Menu {
-                        id: zoomMenu
-                        y: parent.height + 4
+                    Popup {
+                        id: zoomPopup
+                        objectName: "zoomPopup"
+                        parent: zoomBtn
+                        x: zoomBtn.width - width
+                        y: zoomBtn.height + 6
+                        padding: 6
+                        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
                         background: Rectangle {
                             color: theme.surfaceElevated
                             border.width: 1
                             border.color: theme.borderStrong
                             radius: Math.min(6, theme.radius)
                         }
-                        Repeater {
-                            model: [
-                                { key: "fit", label: "Fit to window" },
-                                { key: "fit_width", label: "Fit to width (comics)" },
-                                { key: "fit_height", label: "Fit to height" },
-                                { key: "fill", label: "Fill window" },
-                                { key: "original", label: "Original size (100%)" },
-                                { key: "shrink_only", label: "Shrink only" }
-                            ]
-                            delegate: MenuItem {
-                                id: scaleMi
-                                required property var modelData
-                                text: (config.autoScaleMode === modelData.key ? "●  " : "    ") + modelData.label
-                                contentItem: Text {
-                                    text: scaleMi.text
-                                    font.pixelSize: 12
-                                    color: config.autoScaleMode === scaleMi.modelData.key ? theme.accent : theme.foreground
-                                }
-                                background: Rectangle {
-                                    color: scaleMi.highlighted ? theme.surfaceHover : "transparent"
-                                    radius: Math.min(4, theme.radius)
-                                }
-                                onTriggered: {
-                                    config.autoScaleMode = scaleMi.modelData.key
-                                    root.zoomResetFit()
+                        contentItem: ColumnLayout {
+                            implicitWidth: 186
+                            spacing: 2
+
+                            Repeater {
+                                model: [
+                                    { key: "fit", label: "Fit to window" },
+                                    { key: "fit_width", label: "Fit to width (comics)" },
+                                    { key: "fit_height", label: "Fit to height" },
+                                    { key: "fill", label: "Fill window" },
+                                    { key: "original", label: "Original size (100%)" },
+                                    { key: "shrink_only", label: "Shrink only" }
+                                ]
+                                delegate: RuneButton {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    compact: true
+                                    ghost: config.autoScaleMode !== modelData.key
+                                    active: config.autoScaleMode === modelData.key
+                                    text: (config.autoScaleMode === modelData.key ? "●  " : "") + modelData.label
+                                    onClicked: {
+                                        config.autoScaleMode = modelData.key
+                                        root.zoomResetFit()
+                                        zoomPopup.close()
+                                    }
                                 }
                             }
-                        }
-                        MenuSeparator {
-                            contentItem: Rectangle { implicitHeight: 1; color: theme.borderSubtle }
-                        }
-                        MenuItem {
-                            id: resetMi
-                            text: "Reset to 100%  (1)"
-                            contentItem: Text { text: resetMi.text; font.pixelSize: 12; color: theme.textSecondary }
-                            background: Rectangle { color: resetMi.highlighted ? theme.surfaceHover : "transparent"; radius: Math.min(4, theme.radius) }
-                            onTriggered: root.zoomActual()
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 1
+                                Layout.topMargin: 3
+                                Layout.bottomMargin: 3
+                                color: theme.borderSubtle
+                            }
+
+                            RuneButton {
+                                Layout.fillWidth: true
+                                compact: true
+                                ghost: true
+                                text: "Reset to 100%  (1)"
+                                onClicked: {
+                                    root.zoomActual()
+                                    zoomPopup.close()
+                                }
+                            }
                         }
                     }
                 }

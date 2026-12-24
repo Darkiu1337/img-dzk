@@ -376,6 +376,17 @@ private slots:
         triggerShortcut(root, "C");
         QVERIFY(!canvas->property("cropMode").toBool());
 
+        // Verify sort popup opens when clicking the Name sort button.
+        auto *sortBtn = root->findChild<QObject *>("sortBtn");
+        auto *sortPopup = root->findChild<QObject *>("sortPopup");
+        QVERIFY(sortBtn);
+        QVERIFY(sortPopup);
+        QVERIFY(!sortPopup->property("opened").toBool());
+        QMetaObject::invokeMethod(sortBtn, "clicked");
+        QVERIFY(sortPopup->property("opened").toBool());
+        QMetaObject::invokeMethod(sortPopup, "close");
+        QVERIFY(!sortPopup->property("opened").toBool());
+
         QVERIFY2(warnings.isEmpty(), qPrintable("Runtime QML warnings:\n" + warnings.join('\n')));
     }
 
