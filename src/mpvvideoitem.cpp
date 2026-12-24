@@ -84,7 +84,6 @@ private:
 };
 
 MpvVideoItem::MpvVideoItem(QQuickItem *parent) : QQuickFramebufferObject(parent) {
-    setMirrorVertically(true);
     ensureMpv();
 }
 
