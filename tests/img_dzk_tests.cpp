@@ -498,6 +498,14 @@ private slots:
         QVERIFY(imgRow >= 0);
         QVERIFY(tree.data(tree.index(imgRow), FolderTreeModel::IsActiveFileRole).toBool());
         QVERIFY(!tree.data(tree.index(imgRow), FolderTreeModel::IsDirRole).toBool());
+        QVERIFY(!tree.data(tree.index(imgRow), FolderTreeModel::SizeTextRole).toString().isEmpty());
+        QVERIFY(!tree.data(tree.index(imgRow), FolderTreeModel::CreatedTextRole).toString().isEmpty());
+
+        // Sorting by size descending orders the larger PNG before the 4-byte MP4 stub.
+        tree.setSortOptions("size", false);
+        QVERIFY(tree.rowOfPath(imgPath) < tree.rowOfPath(vidPath));
+        tree.setSortOptions("size", true);
+        QVERIFY(tree.rowOfPath(vidPath) < tree.rowOfPath(imgPath));
 
         // toggleExpand collapses the subfolder cleanly.
         const int collapseRow = tree.rowOfPath(subDir);

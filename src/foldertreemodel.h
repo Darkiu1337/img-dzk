@@ -26,6 +26,8 @@ public:
         IsVideoRole,
         IsAnimatedRole,
         IsActiveFileRole,
+        SizeTextRole,
+        CreatedTextRole,
     };
 
     explicit FolderTreeModel(QObject *parent = nullptr);
@@ -41,6 +43,7 @@ public:
 
     void setRootPath(const QString &path);
     void setShowHidden(bool show);
+    void setSortOptions(const QString &sortMode, bool ascending);
 
     Q_INVOKABLE void toggleExpand(int row);
     Q_INVOKABLE void revealPath(const QString &path);
@@ -58,6 +61,8 @@ private:
     struct TreeNode {
         QString name;
         QString path;
+        QString sizeText;
+        QString createdText;
         int depth = 0;
         bool isDir = true;
         bool isVideo = false;
@@ -75,6 +80,8 @@ private:
     QString m_rootPath;
     QString m_activeFolder;
     QString m_activeFile;
+    QString m_sortMode = "name";
+    bool m_sortAscending = true;
     bool m_showHidden = false;
     QSet<QString> m_expandedPaths;
     QList<TreeNode> m_nodes;

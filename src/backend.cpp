@@ -18,6 +18,7 @@ Backend::Backend(Config *config, MediaImageProvider *mediaProvider, QObject *par
     }
 
     m_tabs.setSortOptions(m_config->sortMode(), m_config->sortAscending(), m_config->recursive());
+    m_folderTree.setSortOptions(m_config->sortMode(), m_config->sortAscending());
     m_folderTree.setRootPath(QDir::homePath());
 
     m_toastTimer.setSingleShot(true);
@@ -35,6 +36,7 @@ Backend::Backend(Config *config, MediaImageProvider *mediaProvider, QObject *par
     connect(&m_tabs, &TabManager::activeFileChanged, this, &Backend::syncActiveFile);
 
     connect(m_config, &Config::sortChanged, this, [this] {
+        m_folderTree.setSortOptions(m_config->sortMode(), m_config->sortAscending());
         m_tabs.applySortAndRecursive(m_config->sortMode(), m_config->sortAscending(), m_config->recursive());
     });
     connect(m_config, &Config::recursiveChanged, this, [this] {

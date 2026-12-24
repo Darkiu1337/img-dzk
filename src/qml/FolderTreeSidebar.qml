@@ -143,9 +143,11 @@ Rectangle {
                 required property bool isVideo
                 required property bool isAnimated
                 required property bool isActiveFile
+                required property string sizeText
+                required property string createdText
 
                 width: treeList.width
-                height: 25
+                height: isDir ? 25 : 38
                 color: {
                     if (isActiveFile)
                         return Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.16)
@@ -167,7 +169,9 @@ Rectangle {
                 }
 
                 Row {
-                    anchors.fill: parent
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
                     anchors.leftMargin: 8 + Math.min(rowItem.depth, 10) * 12
                     anchors.rightMargin: rowItem.isDir ? 26 : 8
                     spacing: 5
@@ -175,7 +179,8 @@ Rectangle {
                     // Chevron for folders, tiny media type glyph for files
                     Text {
                         width: 12
-                        height: parent.height
+                        anchors.top: parent.top
+                        height: rowItem.isDir ? 25 : 16
                         verticalAlignment: Text.AlignVCenter
                         horizontalAlignment: Text.AlignHCenter
                         text: {
@@ -191,19 +196,34 @@ Rectangle {
                         color: rowItem.isActiveFile ? theme.accent : theme.textMuted
                     }
 
-                    Text {
+                    Column {
                         width: Math.max(20, parent.width - 17)
-                        height: parent.height
-                        verticalAlignment: Text.AlignVCenter
-                        text: rowItem.name
-                        font.pixelSize: 12
-                        font.weight: (rowItem.isActiveFile || rowItem.isActiveFolder) ? Font.DemiBold : Font.Normal
-                        color: {
-                            if (rowItem.isActiveFile) return theme.accent
-                            if (rowItem.isDir) return theme.foreground
-                            return theme.textSecondary
+                        spacing: 1
+
+                        Text {
+                            width: parent.width
+                            height: rowItem.isDir ? 25 : 16
+                            verticalAlignment: Text.AlignVCenter
+                            text: rowItem.name
+                            font.pixelSize: 12
+                            font.weight: (rowItem.isActiveFile || rowItem.isActiveFolder) ? Font.DemiBold : Font.Normal
+                            color: {
+                                if (rowItem.isActiveFile) return theme.accent
+                                if (rowItem.isDir) return theme.foreground
+                                return theme.textSecondary
+                            }
+                            elide: Text.ElideRight
                         }
-                        elide: Text.ElideRight
+
+                        Text {
+                            visible: !rowItem.isDir
+                            width: parent.width
+                            text: rowItem.createdText + " · " + rowItem.sizeText
+                            font.pixelSize: 10
+                            font.family: "monospace"
+                            color: theme.textMuted
+                            elide: Text.ElideRight
+                        }
                     }
                 }
 

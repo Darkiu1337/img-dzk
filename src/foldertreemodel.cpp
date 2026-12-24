@@ -1,9 +1,11 @@
 #include "foldertreemodel.h"
 #include "mediaformats.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QLocale>
 #include <algorithm>
 
 FolderTreeModel::FolderTreeModel(QObject *parent) : QAbstractListModel(parent) {
@@ -33,6 +35,8 @@ QVariant FolderTreeModel::data(const QModelIndex &index, int role) const {
     case IsVideoRole: return n.isVideo;
     case IsAnimatedRole: return n.isAnimated;
     case IsActiveFileRole: return !n.isDir && n.path == m_activeFile;
+    case SizeTextRole: return n.sizeText;
+    case CreatedTextRole: return n.createdText;
     default: return {};
     }
 }
@@ -50,6 +54,8 @@ QHash<int, QByteArray> FolderTreeModel::roleNames() const {
         {IsVideoRole, "isVideo"},
         {IsAnimatedRole, "isAnimated"},
         {IsActiveFileRole, "isActiveFile"},
+        {SizeTextRole, "sizeText"},
+        {CreatedTextRole, "createdText"},
     };
 }
 
@@ -69,6 +75,14 @@ void FolderTreeModel::setShowHidden(bool show) {
     m_showHidden = show;
     rebuild();
     emit showHiddenChanged();
+}
+
+void FolderTreeModel::setSortOptions(const QString &sortMode, bool ascending) {
+    if (m_sortMode == sortMode && m_sortAscending == ascending)
+        return;
+    m_sortMode = sortMode;
+    m_sortAscending = ascending;
+    rebuild();
 }
 
 bool FolderTreeModel::directoryHasChildren(const QString &dirPath) const {
@@ -97,8 +111,9 @@ void FolderTreeModel::appendChildren(const QString &dirPath, int depth, QList<Tr
     }
 
     QFileInfoList dirs = dir.entryInfoList(dirFilters);
-    std::sort(dirs.begin(), dirs.end(), [](const QFileInfo &a, const QFileInfo &b) {
-        return MediaFormats::naturalCompare(a.fileName(), b.fileName()) < 0;
+    std::sort(dirs.begin(), dirs.end(), [this](const QFileInfo &a, const QFileInfo &b) {
+        const int cmp = MediaFormats::naturalCompare(a.fileName(), b.fileName());
+        return (m_sortMode == "name" && !m_sortAscending) ? (cmp > 0) : (cmp < 0);
     });
 
     for (const QFileInfo &fi : dirs) {
@@ -117,29 +132,39 @@ void FolderTreeModel::appendChildren(const QString &dirPath, int depth, QList<Tr
     }
 
     QFileInfoList files = dir.entryInfoList(fileFilters);
-    QList<QFileInfo> mediaFiles;
-    mediaFiles.reserve(files.size());
+    QList<MediaEntry> mediaEntries;
+    mediaEntries.reserve(files.size());
     for (const QFileInfo &fi : files) {
-        if (MediaFormats::isSupportedExtension(fi.suffix()))
-            mediaFiles.append(fi);
+        if (!MediaFormats::isSupportedExtension(fi.suffix()))
+            continue;
+        MediaEntry e;
+        e.path = QDir::cleanPath(fi.absoluteFilePath());
+        e.folderPath = QDir::cleanPath(fi.absolutePath());
+        e.fileName = fi.fileName();
+        e.suffix = fi.suffix().toLower();
+        e.size = fi.size();
+        e.mtimeMs = fi.lastModified().toMSecsSinceEpoch();
+        const QDateTime birth = fi.birthTime().isValid() ? fi.birthTime() : fi.lastModified();
+        e.ctimeMs = birth.toMSecsSinceEpoch();
+        mediaEntries.append(std::move(e));
     }
-    std::sort(mediaFiles.begin(), mediaFiles.end(), [](const QFileInfo &a, const QFileInfo &b) {
-        return MediaFormats::naturalCompare(a.fileName(), b.fileName()) < 0;
-    });
+    MediaFormats::sortEntries(mediaEntries, m_sortMode, m_sortAscending, false);
 
-    for (const QFileInfo &fi : mediaFiles) {
-        const QString suffix = fi.suffix().toLower();
+    const QLocale locale;
+    for (const MediaEntry &e : mediaEntries) {
         TreeNode node;
-        node.name = fi.fileName();
-        node.path = QDir::cleanPath(fi.absoluteFilePath());
+        node.name = e.fileName;
+        node.path = e.path;
+        node.sizeText = MediaFormats::formatFileSize(e.size);
+        node.createdText = locale.toString(QDateTime::fromMSecsSinceEpoch(e.ctimeMs), QLocale::ShortFormat);
         node.depth = depth;
         node.isDir = false;
-        node.isVideo = MediaFormats::isVideoExtension(suffix);
-        node.isAnimated = (suffix == "gif" || suffix == "apng");
-        node.isSymlink = fi.isSymLink();
+        node.isVideo = MediaFormats::isVideoExtension(e.suffix);
+        node.isAnimated = (e.suffix == "gif" || e.suffix == "apng");
+        node.isSymlink = QFileInfo(e.path).isSymLink();
         node.expanded = false;
         node.hasChildren = false;
-        out.append(node);
+        out.append(std::move(node));
     }
 }
 
