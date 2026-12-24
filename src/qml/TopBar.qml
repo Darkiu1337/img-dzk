@@ -68,7 +68,7 @@ Rectangle {
                     required property bool isActive
 
                     height: 30
-                    width: Math.min(220, Math.max(104, tabRow.implicitWidth + 24))
+                    width: Math.min(240, Math.max(116, tabRow.implicitWidth + 44))
                     color: isActive ? theme.surface : (tabMouse.containsMouse ? theme.surfaceHover : "transparent")
 
                     // Right divider
@@ -90,31 +90,6 @@ Rectangle {
                         color: theme.accent
                     }
 
-                    Row {
-                        id: tabRow
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left
-                        anchors.leftMargin: 10
-                        spacing: 6
-
-                        Text {
-                            text: tabItem.folderName
-                            font.pixelSize: 11
-                            font.weight: tabItem.isActive ? Font.DemiBold : Font.Normal
-                            color: tabItem.isActive ? theme.foreground : theme.textSecondary
-                            elide: Text.ElideRight
-                            width: Math.min(implicitWidth, 140)
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            text: tabItem.fileCount
-                            font.pixelSize: 10
-                            font.family: "monospace"
-                            color: theme.textMuted
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-
                     MouseArea {
                         id: tabMouse
                         anchors.fill: parent
@@ -130,13 +105,41 @@ Rectangle {
                         }
                     }
 
+                    RowLayout {
+                        id: tabRow
+                        anchors.left: parent.left
+                        anchors.leftMargin: 10
+                        anchors.right: closeBtn.left
+                        anchors.rightMargin: 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
+                            text: tabItem.folderName
+                            font.pixelSize: 11
+                            font.weight: tabItem.isActive ? Font.DemiBold : Font.Normal
+                            color: tabItem.isActive ? theme.foreground : theme.textSecondary
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            Layout.alignment: Qt.AlignVCenter
+                            text: tabItem.fileCount
+                            font.pixelSize: 10
+                            font.family: "monospace"
+                            color: theme.textMuted
+                        }
+                    }
+
                     // Close tab button
                     Rectangle {
+                        id: closeBtn
                         anchors.right: parent.right
-                        anchors.rightMargin: 5
+                        anchors.rightMargin: 6
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 16
-                        height: 16
+                        width: 18
+                        height: 18
                         radius: Math.min(3, theme.radius)
                         visible: tabMouse.containsMouse || tabItem.isActive
                         color: closeMouse.containsMouse ? theme.surfaceHover : "transparent"
